@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://accayman7.github.io/Loan-Calculator/sitemap.xml
+Sitemap: https://loancalculator-app.github.io/sitemap.xml
