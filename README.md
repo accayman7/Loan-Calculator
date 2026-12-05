@@ -1,4 +1,6 @@
-# Loan Calculator — حاسبة القروض
+> **Note: this project has moved — the live home is now https://loancalculator-app.github.io/ (repo: loancalculator-app/loancalculator-app.github.io). This repository is kept as an archive.**
+
+ # Loan Calculator — حاسبة القروض
 
 Free, zero-build, fully offline loan calculator (v2.10.8). Vanilla JS,
 no CDN, no analytics, no data leaves the device. English + Arabic (RTL).
