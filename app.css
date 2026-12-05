@@ -20,55 +20,55 @@
  */
 
 /* [#SEC-RESET] Global Resets, Root & Base Typography */
+@layer tailwind, app, ux-modern;
+@layer app {
 :root {
+    /* F16 (v2.9.27): ONE token system. Values are the RENDERED ones (the old
+       ux-modern.css block won where it differed); --bg-page takes the visible
+       body values. v2.9.54 (user decision 2026-12-04, "وحّد على النيلي"):
+       --primary-color is unified on the brand indigo (light indigo-600,
+       dark indigo-400); the old bright blue is gone from every site. */
     --primary-color: #4f46e5;
-    --primary-hover: #4338ca;
     --bg-page: #f9fafb;
-    --text-primary: #111827;
+    --text-primary: #0f172a;
     --card-bg: #ffffff;
-    --card-border: #e5e7eb;
+    --card-border: #e2e8f0;
     --input-bg: #ffffff;
     --input-border: #d1d5db;
     --active-target-bg: #eef2ff;
-    --active-target-border: #6366f1;
-    --active-target-glow: rgba(99, 102, 241, 0.2);
-    --error-color: #ef4444;
-    --error-bg: #fef2f2;
-    --error-border: #fca5a5;
-    --toast-bg: #1f2937;
-    --toast-text: #ffffff;
-    --toast-border: #374151;
+    --active-target-border: #4f46e5;
     --cashflow-deficit-bg: #fef2f2;
     --cashflow-deficit-border: #fca5a5;
-    --cashflow-deficit-text: #dc2626;
+    --cashflow-deficit-text: #b91c1c;
     --cashflow-badge-bg: #fee2e2;
     --cashflow-badge-text: #991b1b;
+    --nav-height: 4rem; /* v2.9.23 (#50): the fixed navbar height, one source of truth */
+    --tip-bg: #1f2937;
+    --tip-border: transparent;
+    --vt-x: 50%;
+    --vt-y: 50%;
+    --vt-radius: 100vmax;
+    --target-opacity: 0.7;
+    --sheet-radius: 1.5rem 1.5rem 0 0;
 }
 
-html.dark,
-.dark {
-    --primary-color: #6366f1;
-    --primary-hover: #4f46e5;
+html.dark {
+    --primary-color: #818cf8;
     --bg-page: #020617;
-    --text-primary: #f3f4f6;
-    --card-bg: #1f2937;
-    --card-border: #374151;
+    --text-primary: #f8fafc;
+    --card-bg: #111827;
+    --card-border: #1f2937;
     --input-bg: #1f2937;
     --input-border: #374151;
-    --active-target-bg: rgba(99, 102, 241, 0.15);
-    --active-target-border: #6366f1;
-    --active-target-glow: rgba(99, 102, 241, 0.35);
-    --error-color: #f87171;
-    --error-bg: rgba(127, 29, 29, 0.35);
-    --error-border: #991b1b;
-    --toast-bg: #374151;
-    --toast-text: #ffffff;
-    --toast-border: #4b5563;
+    --active-target-bg: rgba(79, 70, 229, 0.12);
+    --active-target-border: #818cf8;
     --cashflow-deficit-bg: rgba(127, 29, 29, 0.35);
     --cashflow-deficit-border: #991b1b;
     --cashflow-deficit-text: #f87171;
     --cashflow-badge-bg: rgba(153, 27, 27, 0.5);
     --cashflow-badge-text: #fca5a5;
+    --tip-bg: #0f172a;
+    --tip-border: #334155;
 }
 
 html {
@@ -90,10 +90,6 @@ html {
     }
 }
 
-html.dark {
-    background-color: #020617;
-}
-
 /* Update banner animation */
 @keyframes slide-up {
     from {
@@ -111,16 +107,19 @@ html.dark {
     animation: slide-up 0.3s ease-out forwards;
 }
 
+html, body, input, select, textarea, button, table {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Cairo", "Segoe UI Arabic", sans-serif;
+}
+
 body {
     min-height: 100vh;
     max-width: 100vw;
     overflow-x: clip;
-    font-family: system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     padding-bottom: env(safe-area-inset-bottom);
     overscroll-behavior: none;
-    background-color: #f9fafb;
-    color: #111827;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
     -webkit-user-select: none;
     -moz-user-select: none;
     -ms-user-select: none;
@@ -153,19 +152,14 @@ a {
     touch-action: manipulation;
 }
 
-.dark body {
-    background-color: #020617 !important;
-    color: #f3f4f6 !important;
-}
-
 /* Scroll lock: applied to root to hide scrollbar and freeze viewport scrolling
    without breaking position:sticky context on body child elements */
 html.scroll-lock {
-    overflow: hidden !important;
+    overflow: hidden;
 }
 
 body.scroll-lock {
-    overflow: visible !important;
+    overflow: visible;
 }
 
 input:-webkit-autofill,
@@ -177,10 +171,10 @@ input:-webkit-autofill:active {
     transition: background-color 5000s ease-in-out 0s;
 }
 
-.dark input:-webkit-autofill,
-.dark input:-webkit-autofill:hover,
-.dark input:-webkit-autofill:focus,
-.dark input:-webkit-autofill:active {
+html.dark input:-webkit-autofill,
+html.dark input:-webkit-autofill:hover,
+html.dark input:-webkit-autofill:focus,
+html.dark input:-webkit-autofill:active {
     -webkit-box-shadow: 0 0 0 30px #1f2937 inset !important;
     -webkit-text-fill-color: #ffffff !important;
 }
@@ -196,14 +190,14 @@ input:-webkit-autofill:active {
     background-color: #cfe8ff;
 }
 
-.dark #start-date-display::selection,
-.dark #first-inst-date-display::selection,
-.dark #settlement-date-display::selection,
-.dark #ss-cd2-interest-date-display::selection,
-.dark #ss-booking-date-display::selection,
-.dark .ss-cd-maturity-display::selection,
-.dark .ss-cd-date-display::selection {
-    background-color: #3b82f6;
+html.dark #start-date-display::selection,
+html.dark #first-inst-date-display::selection,
+html.dark #settlement-date-display::selection,
+html.dark #ss-cd2-interest-date-display::selection,
+html.dark #ss-booking-date-display::selection,
+html.dark .ss-cd-maturity-display::selection,
+html.dark .ss-cd-date-display::selection {
+    background-color: #818cf8;
     color: #ffffff;
 }
 
@@ -215,17 +209,25 @@ input:-webkit-autofill:active {
 #ss-booking-date-display,
 .ss-cd-maturity-display,
 .ss-cd-date-display {
-    direction: ltr !important;
-    text-align: left !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: clip !important;
-    padding-left: 0.35rem !important;
-    padding-right: 2.25rem !important;
+    direction: ltr;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+    padding-left: 0.35rem;
+    padding-right: 2.25rem;
     /* Let the parent .input-group.h-10 control height.
        Do NOT set min-height here – it inflates date fields
        taller than sibling number inputs. */
     box-sizing: border-box;
+}
+
+/* v2.9.24 (F13): the SS result spans show plain DD/MM/YYYY dates;
+   keep their internal order LTR even in RTL mode. */
+#ss-first-inst-date-display,
+#ss-loan-end-date-display {
+    direction: ltr;
+    unicode-bidi: isolate;
 }
 
 html[dir="rtl"] #start-date-display,
@@ -235,10 +237,10 @@ html[dir="rtl"] #ss-cd2-interest-date-display,
 html[dir="rtl"] #ss-booking-date-display,
 html[dir="rtl"] .ss-cd-maturity-display,
 html[dir="rtl"] .ss-cd-date-display {
-    direction: ltr !important;
-    text-align: right !important;
-    padding-right: 0.35rem !important;
-    padding-left: 2.25rem !important;
+    direction: ltr;
+    text-align: right;
+    padding-right: 0.35rem;
+    padding-left: 2.25rem;
 }
 
 /* Nav is positioned relative for snow effect overlay */
@@ -264,7 +266,7 @@ nav>div {
     container-type: inline-size;
 }
 
-.dark .input-group {
+html.dark .input-group {
     background-color: var(--input-bg);
     border-color: var(--input-border);
 }
@@ -276,28 +278,28 @@ nav>div {
 .freq-option:active {
     background: rgba(99, 102, 241, 0.15);
 }
-.dark .freq-option:hover {
+html.dark .freq-option:hover {
     background: rgba(99, 102, 241, 0.15);
 }
-.dark .freq-option:active {
+html.dark .freq-option:active {
     background: rgba(99, 102, 241, 0.25);
 }
 .freq-option {
-    border: none !important;
+    border: none;
 }
-.dark #freq-dropdown {
-    background: var(--card-bg, #1f2937);
-    border-color: var(--card-border, #374151);
+html.dark #freq-dropdown {
+    background: var(--card-bg);
+    border-color: var(--card-border);
 }
-.dark .freq-option {
-    border: none !important;
+html.dark .freq-option {
+    border: none;
 }
-.dark .freq-check {
+html.dark .freq-check {
     border-color: #4b5563;
 }
 
 .input-group.error-state {
-    border-color: #ef4444 !important;
+    border-color: #ef4444;
     box-shadow: 0 0 0 1px #ef4444;
 }
 
@@ -329,18 +331,18 @@ nav>div {
     box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.4);
 }
 
-.dark .max-loan-chip,
+html.dark .max-loan-chip,
 html.dark .max-loan-chip {
-    background-color: rgba(99, 102, 241, 0.2) !important;
-    border: 1px solid rgba(165, 180, 252, 0.45) !important;
-    color: #e0e7ff !important;
+    background-color: rgba(99, 102, 241, 0.2);
+    border: 1px solid rgba(165, 180, 252, 0.45);
+    color: #e0e7ff;
 }
 
-.dark .max-loan-chip:hover,
+html.dark .max-loan-chip:hover,
 html.dark .max-loan-chip:hover {
-    background-color: rgba(99, 102, 241, 0.35) !important;
-    border-color: rgba(199, 210, 254, 0.65) !important;
-    color: #ffffff !important;
+    background-color: rgba(99, 102, 241, 0.35);
+    border-color: rgba(199, 210, 254, 0.65);
+    color: #ffffff;
 }
 
 .max-loan-chip #max-loan-chip-val {
@@ -387,8 +389,6 @@ html.dark .max-loan-chip:hover {
     width: max-content;
     max-width: min(280px, calc(100vw - 16px));
     padding: 0.5rem 0.75rem;
-    --tip-bg: #1f2937;
-    --tip-border: transparent;
     background-color: var(--tip-bg);
     color: #fff;
     border-radius: 0.5rem;
@@ -429,6 +429,10 @@ html.dark .max-loan-chip:hover {
 .app-tooltip-text {
     position: relative;
     z-index: 1;
+    /* v2.9.28 (§5.2): a tooltip longer than the viewport scrolls internally
+       instead of overflowing the bottom (the arrow stays positioned). */
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
 }
 
 .app-tooltip-arrow {
@@ -455,9 +459,7 @@ html.dark .max-loan-chip:hover {
     border-top-color: var(--tip-border);
 }
 
-.dark .app-tooltip {
-    --tip-bg: #0f172a;
-    --tip-border: #334155;
+html.dark .app-tooltip {
     box-shadow: 0 0 0 1px var(--tip-border), 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
@@ -485,7 +487,7 @@ html.dark .max-loan-chip:hover {
 #adv-installments-view,
 #summary-section,
 #summary-section>div {
-    overflow: visible !important;
+    overflow: visible;
 }
 
 .input-group.active-target {
@@ -498,9 +500,117 @@ html.dark .max-loan-chip:hover {
     font-weight: 700;
 }
 
-.dark .input-group.active-target {
+html.dark .input-group.active-target {
     background-color: var(--active-target-bg);
     border-color: var(--active-target-border);
+}
+
+/* v2.9.9: Solve-for pill group (replaces the per-field radios).
+   One grouped control above the form; the radios live inside the pill
+   labels. 2 columns on phones (thumb-sized targets), 4 across from sm up,
+   so the field rows keep their full width. */
+.solve-for-pills {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
+    margin-top: 0.375rem;
+}
+
+@media (min-width: 640px) {
+    .solve-for-pills {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+.solve-pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.35rem;
+    border: 1px solid var(--input-border, #d1d5db);
+    border-radius: 0.5rem;
+    background-color: var(--input-bg, #ffffff);
+    color: #475569;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 150ms, color 150ms, border-color 150ms, box-shadow 150ms;
+}
+
+html.dark .solve-pill {
+    color: #cbd5e1;
+}
+
+.solve-pill:hover {
+    border-color: #c7d2fe;
+    color: #3730a3;
+}
+
+html.dark .solve-pill:hover {
+    border-color: #818cf8;
+    color: #ffffff;
+}
+
+.solve-pill:has(input:focus-visible) {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+}
+
+/* v2.9.23 (Stage 8): belt-and-braces — the hidden radio relies on
+   Tailwind's .sr-only; if Tailwind is ever regenerated without it, the
+   radios become visible again (the v2.9.11 bug). This keeps them hidden
+   regardless. */
+.solve-pill input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+.solve-pill:has(input:checked) {
+    background-color: #4f46e5;
+    border-color: #4f46e5;
+    color: #ffffff;
+    box-shadow: 0 2px 4px rgba(79, 70, 229, 0.25);
+}
+
+/* "Calculated" badge on the target field's label */
+.calc-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #4f46e5;
+    background: #eef2ff;
+    padding: 0.15rem 0.45rem;
+    border-radius: 9999px;
+    white-space: nowrap;
+}
+
+html.dark .calc-badge {
+    color: #c7d2fe;
+    background: rgba(79, 70, 229, 0.2);
+}
+
+.calc-badge.hidden {
+    display: none;
+}
+
+/* v2.9.9: stale result — the summary card and the mobile bottom bar dim
+   while the inputs no longer match the shown result */
+#summary-section.result-stale {
+    opacity: 0.55;
+}
+
+/* v2.9.53 (SS-stale): the SS results dim exactly like the summary. */
+#self-sufficient-results.result-stale {
+    opacity: 0.55;
+}
+
+#ux-mobile-bottom-bar.result-stale {
+    opacity: 0.6;
 }
 
 .table-container {
@@ -511,7 +621,7 @@ html.dark .max-loan-chip:hover {
     border: 1px solid #e2e8f0;
 }
 
-.dark .table-container {
+html.dark .table-container {
     border-color: #1f2937;
 }
 
@@ -524,38 +634,45 @@ html.dark .max-loan-chip:hover {
 
 #schedule-container table th,
 #schedule-container table td {
-    padding-left: 0.25rem !important;
-    padding-right: 0.25rem !important;
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
 }
 
 @media (min-width: 400px) {
     #schedule-container table th,
     #schedule-container table td {
-        padding-left: 0.375rem !important;
-        padding-right: 0.375rem !important;
+        padding-left: 0.375rem;
+        padding-right: 0.375rem;
     }
 }
 
 @media (min-width: 640px) {
     #schedule-container table th,
     #schedule-container table td {
-        padding-left: 0.75rem !important;
-        padding-right: 0.75rem !important;
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
     }
 }
 
-/* Align column headers to match cell alignments */
-html[dir="ltr"] #schedule-container table th {
-    text-align: right !important;
+/* Align column headers to match cell alignments.
+   v2.9.59: money numbers + headers align RIGHT in both languages (was
+   directional: right in LTR, left in RTL — the RTL side left-aligned the
+   numbers, so decimal points did not line up). Numbers are LTR strings
+   whose decimal edge is their right side, so the alignment is absolute.
+   NOTE: the Tailwind text-right classes on the th/td alone do NOT move
+   these columns on screen — the rules below (in @layer app) override the
+   utilities, so the screen fix lives here, not in the classes. */
+#schedule-container table th {
+    text-align: right;
 }
-html[dir="rtl"] #schedule-container table th {
-    text-align: left !important;
+#schedule-container table td {
+    text-align: right;
 }
 #schedule-container table th:first-child,
 #schedule-container table td:first-child {
-    text-align: center !important;
-    padding-left: 0.2rem !important;
-    padding-right: 0.2rem !important;
+    text-align: center;
+    padding-left: 0.2rem;
+    padding-right: 0.2rem;
 }
 
 #schedule-container table th {
@@ -576,22 +693,22 @@ html[dir="rtl"] #schedule-container table th {
     }
     #schedule-container table th:last-child,
     #schedule-container table td:last-child {
-        padding-inline-end: 1.25rem !important;
+        padding-inline-end: 1.25rem;
     }
     #schedule-container table th.sm\:table-cell,
     #schedule-container table td.sm\:table-cell {
-        display: table-cell !important;
+        display: table-cell;
     }
 }
 
 html[data-orientation="landscape"] #schedule-container table th.sm\:table-cell,
 html[data-orientation="landscape"] #schedule-container table td.sm\:table-cell {
-    display: table-cell !important;
+    display: table-cell;
 }
 
 html[data-orientation="landscape"] #schedule-container table th:last-child,
 html[data-orientation="landscape"] #schedule-container table td:last-child {
-    padding-inline-end: 1.25rem !important;
+    padding-inline-end: 1.25rem;
 }
 
 /* Mobile font optimization for schedule numbers to fit cleanly in portrait */
@@ -601,34 +718,34 @@ html[data-orientation="landscape"] #schedule-container table td:last-child {
         width: 100%;
     }
     #schedule-container table td {
-        font-size: 0.72rem !important;
+        font-size: 0.72rem;
     }
     #schedule-container table th:last-child,
     #schedule-container table td:last-child {
-        padding-inline-end: 0.375rem !important;
+        padding-inline-end: 0.375rem;
     }
 }
 
 /* Fixed Height & Smooth Scroll for What's New & App Guide Modal */
 #whats-new-modal .modal-container {
-    height: 82vh !important;
-    height: 82dvh !important;
-    max-height: 85vh !important;
-    max-height: 85dvh !important;
+    height: 82vh;
+    height: 82dvh;
+    max-height: 85vh;
+    max-height: 85dvh;
 }
 
 @media (min-width: 768px) {
     #whats-new-modal .modal-container {
-        height: 560px !important;
-        max-height: 560px !important;
+        height: 560px;
+        max-height: 560px;
     }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
     #whats-new-modal .modal-container {
-        height: 92vh !important;
-        height: 92dvh !important;
-        max-height: 92vh !important;
+        height: 92vh;
+        height: 92dvh;
+        max-height: 92vh;
     }
 }
 
@@ -641,76 +758,76 @@ html[data-orientation="landscape"] #schedule-container table td:last-child {
 
 /* Check for Updates button styling in About modal */
 #force-update-btn {
-    border: 1px solid #e5e7eb !important;
+    border: 1px solid #e5e7eb;
 }
 
-.dark #force-update-btn {
-    border: 1px solid #374151 !important;
-    background-color: rgba(31, 41, 55, 0.85) !important;
+html.dark #force-update-btn {
+    border: 1px solid #374151;
+    background-color: rgba(31, 41, 55, 0.85);
 }
 
-.dark #force-update-btn:hover {
-    border-color: #4b5563 !important;
-    background-color: rgba(55, 65, 81, 0.95) !important;
+html.dark #force-update-btn:hover {
+    border-color: #4b5563;
+    background-color: rgba(55, 65, 81, 0.95);
 }
 
 /* Stamp Row Highlight in Amortization Schedule */
 .stamp-row {
-    background-color: #f3e8ff !important; /* purple-100 */
-    border-inline-start: 4px solid #9333ea !important;
+    background-color: #f3e8ff; /* purple-100 */
+    border-inline-start: 4px solid #9333ea;
     cursor: pointer;
     transition: background-color 0.15s ease-in-out;
 }
 .stamp-row:hover {
-    background-color: #e9d5ff !important; /* purple-200 */
+    background-color: #e9d5ff; /* purple-200 */
 }
-.dark .stamp-row {
-    background-color: rgba(147, 51, 234, 0.22) !important;
-    border-inline-start: 4px solid #c084fc !important;
+html.dark .stamp-row {
+    background-color: rgba(147, 51, 234, 0.22);
+    border-inline-start: 4px solid #c084fc;
 }
-.dark .stamp-row:hover {
-    background-color: rgba(147, 51, 234, 0.35) !important;
+html.dark .stamp-row:hover {
+    background-color: rgba(147, 51, 234, 0.35);
 }
 .stamp-row td {
-    background-color: transparent !important;
+    background-color: transparent;
 }
 .stamp-row td:first-child {
-    font-weight: 700 !important;
-    color: #7e22ce !important;
+    font-weight: 700;
+    color: #7e22ce;
 }
-.dark .stamp-row td:first-child {
-    color: #d8b4fe !important;
+html.dark .stamp-row td:first-child {
+    color: #d8b4fe;
 }
 
 /* Schedule Button States */
 .schedule-btn-inactive {
-    background-color: #0891b2 !important;
-    color: #ffffff !important;
-    border: 1px solid transparent !important;
+    background-color: #0891b2;
+    color: #ffffff;
+    border: 1px solid transparent;
 }
 .schedule-btn-inactive:hover:not(:disabled) {
-    background-color: #0e7490 !important;
-    color: #ffffff !important;
+    background-color: #0e7490;
+    color: #ffffff;
 }
 
 .schedule-btn-active {
-    background-color: #e0f2fe !important;
-    color: #0369a1 !important;
-    border: 1px solid #7dd3fc !important;
+    background-color: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #7dd3fc;
 }
 .schedule-btn-active:hover:not(:disabled) {
-    background-color: #bae6fd !important;
-    color: #0c4a6e !important;
+    background-color: #bae6fd;
+    color: #0c4a6e;
 }
 
-.dark .schedule-btn-active {
-    background-color: rgba(12, 74, 110, 0.5) !important;
-    color: #7dd3fc !important;
-    border: 1px solid #0284c7 !important;
+html.dark .schedule-btn-active {
+    background-color: rgba(12, 74, 110, 0.5);
+    color: #7dd3fc;
+    border: 1px solid #0284c7;
 }
-.dark .schedule-btn-active:hover:not(:disabled) {
-    background-color: rgba(14, 116, 144, 0.65) !important;
-    color: #bae6fd !important;
+html.dark .schedule-btn-active:hover:not(:disabled) {
+    background-color: rgba(14, 116, 144, 0.65);
+    color: #bae6fd;
 }
 
 /* Cashflow Deficit (Red Hue) Styles */
@@ -719,13 +836,13 @@ html[data-orientation="landscape"] #schedule-container table td:last-child {
     border-color: var(--cashflow-deficit-border, #fca5a5);
 }
 .cashflow-diff-deficit #cashflow-net-diff {
-    color: var(--cashflow-deficit-text, #dc2626);
+    color: var(--cashflow-deficit-text, #b91c1c);
 }
-.dark .cashflow-diff-deficit {
+html.dark .cashflow-diff-deficit {
     background-color: var(--cashflow-deficit-bg);
     border-color: var(--cashflow-deficit-border);
 }
-.dark .cashflow-diff-deficit #cashflow-net-diff {
+html.dark .cashflow-diff-deficit #cashflow-net-diff {
     color: var(--cashflow-deficit-text);
 }
 
@@ -733,7 +850,7 @@ html[data-orientation="landscape"] #schedule-container table td:last-child {
     background-color: var(--cashflow-badge-bg, #fee2e2);
     color: var(--cashflow-badge-text, #991b1b);
 }
-.dark .cashflow-badge-deficit {
+html.dark .cashflow-badge-deficit {
     background-color: var(--cashflow-badge-bg);
     color: var(--cashflow-badge-text);
 }
@@ -761,7 +878,7 @@ th {
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }
 
-.dark th {
+html.dark th {
     background-color: #111827;
     color: #e5e7eb;
     border-bottom: 2px solid #374151;
@@ -785,6 +902,12 @@ td:first-child {
 button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+}
+/* v2.9.23 (#51): the global 0.5 opacity defeated the v2.9.10 disabled-
+   Save legibility fix (its explicit colours were still washed out).
+   The toolbar button keeps its legible colours at full opacity. */
+button.global-toolbar-btn:disabled {
+    opacity: 1;
 }
 
 /* ============================================= */
@@ -819,7 +942,7 @@ button:disabled {
     letter-spacing: inherit;
 }
 
-.dark .text-input {
+html.dark .text-input {
     color: #ffffff;
 }
 
@@ -842,8 +965,8 @@ button:disabled {
 
 /* Ensure inputs inside collateral-grid do not inherit excessive padding from .text-input */
 .collateral-grid .text-input {
-    padding-left: 2px !important;
-    padding-right: 2px !important;
+    padding-left: 2px;
+    padding-right: 2px;
 }
 
 /* Self-Sufficient CD1 Card Container */
@@ -851,20 +974,6 @@ button:disabled {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-}
-
-/* Radio Cell - container for radio button in input-group */
-.radio-cell {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.625rem;
-}
-
-.radio-cell input[type="radio"] {
-    width: 1.25rem;
-    height: 1.25rem;
-    cursor: pointer;
 }
 
 /* Field Label - label with icon */
@@ -876,10 +985,24 @@ button:disabled {
     font-weight: 500;
     color: #374151;
     margin-bottom: 0.25rem;
+    /* v2.9.11: reserve the Calculated badge's height so the badge
+       appearing/disappearing never shifts the field below it. */
+    min-height: 1.5rem;
 }
 
-.dark .field-label {
+html.dark .field-label {
     color: #9ca3af;
+}
+
+/* v2.9.30: field-label icons go slate (finishes the §1.7 de-rainbow —
+   the per-field orange/purple/indigo icons were the last rainbow).
+   The icon inherits the label's slate, so it stays readable in both
+   themes; semantic colours live only in the schedule (stamp purple). */
+.field-label > svg {
+    color: #64748b;
+}
+html.dark .field-label > svg {
+    color: #94a3b8;
 }
 
 /* Error Text - validation error message */
@@ -912,11 +1035,11 @@ button:disabled {
     background-color: #f3f4f6;
 }
 
-.dark .dropdown-option {
+html.dark .dropdown-option {
     color: #e5e7eb;
 }
 
-.dark .dropdown-option:hover {
+html.dark .dropdown-option:hover {
     background-color: #1f2937;
 }
 
@@ -930,7 +1053,7 @@ button:disabled {
     transition: background-color 0.2s, border-color 0.2s;
 }
 
-.dark .card {
+html.dark .card {
     background-color: #111827;
     border-color: #1f2937;
 }
@@ -957,19 +1080,26 @@ button:disabled {
     flex-shrink: 0;
     width: 2.25rem;
     height: 2.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .btn-icon:hover {
     background-color: #f3f4f6;
 }
 
-.dark .btn-icon {
+html.dark .btn-icon {
     color: #9ca3af;
 }
 
-.dark .btn-icon:hover {
+html.dark .btn-icon:hover {
     background-color: #1f2937;
 }
+
+/* NOTE: #iscore-dir-btn lives in ux-modern.css (after the nav media
+   query) — the ux-modern layer beats the app layer, so an app-layer
+   rule for this button loses to `nav .btn-icon`. See v2.9.41. */
 
 /* Dynamic Item Animations */
 @keyframes itemSlideIn {
@@ -1009,7 +1139,7 @@ button:disabled {
 
 .item-exit {
     animation: itemSlideOut 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
-    overflow: hidden !important;
+    overflow: hidden;
     pointer-events: none;
 }
 
@@ -1017,43 +1147,43 @@ button:disabled {
 /* Native date picker input inside button must not inherit text padding */
 .input-group.relative input[type="date"],
 button input[type="date"] {
-    padding: 0 !important;
-    margin: 0 !important;
-    border: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    width: 100%;
+    height: 100%;
 }
 
 /* LTR Date Inputs (Default): Date on left, calendar icon on right */
 .input-group.relative > input:not([type="date"]),
 .input-group.relative > input[type="text"] {
-    direction: ltr !important;
-    text-align: left !important;
-    padding-right: 2.25rem !important;
-    padding-left: 0.35rem !important;
+    direction: ltr;
+    text-align: left;
+    padding-right: 2.25rem;
+    padding-left: 0.35rem;
 }
 
 .input-group.relative > .absolute,
 .input-group.relative > button {
-    right: 0.25rem !important;
-    left: auto !important;
-    border-radius: 0.375rem !important;
+    right: 0.25rem;
+    left: auto;
+    border-radius: 0.375rem;
 }
 
 /* RTL Date Inputs: Mirrored layout (Calendar icon on left, date text on right) */
 html[dir="rtl"] .input-group.relative > input:not([type="date"]),
 html[dir="rtl"] .input-group.relative > input[type="text"] {
-    direction: ltr !important;
-    text-align: right !important;
-    padding-left: 2.25rem !important;
-    padding-right: 0.35rem !important;
+    direction: ltr;
+    text-align: right;
+    padding-left: 2.25rem;
+    padding-right: 0.35rem;
 }
 
 html[dir="rtl"] .input-group.relative > .absolute,
 html[dir="rtl"] .input-group.relative > button {
-    left: 0.25rem !important;
-    right: auto !important;
-    border-radius: 0.375rem !important;
+    left: 0.25rem;
+    right: auto;
+    border-radius: 0.375rem;
 }
 
 
@@ -1076,49 +1206,45 @@ html[dir="rtl"] .input-group.relative > button {
     transition-property: opacity, transform;
     transition-duration: 300ms;
     transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-    background-color: #1f2937 !important; /* Always solid dark charcoal (gray-800) in light mode */
-    color: #ffffff !important;
-    border: 1px solid #374151 !important; /* gray-700 */
+    background-color: #1f2937; /* Always solid dark charcoal (gray-800) in light mode */
+    color: #ffffff;
+    border: 1px solid #374151; /* gray-700 */
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.2);
 }
 
 html.dark #message-box,
-html.dark #message-box.toast-normal,
-html[data-theme="dark"] #message-box,
-html[data-theme="dark"] #message-box.toast-normal {
-    background-color: #374151 !important; /* gray-700 in dark mode */
-    border-color: #4b5563 !important; /* gray-600 */
-    color: #ffffff !important;
+html.dark #message-box.toast-normal {
+    background-color: #374151; /* gray-700 in dark mode */
+    border-color: #4b5563; /* gray-600 */
+    color: #ffffff;
 }
 
 #message-box.toast-error,
-html.dark #message-box.toast-error,
-html[data-theme="dark"] #message-box.toast-error {
-    background-color: #dc2626 !important; /* red-600 */
-    border: 1px solid rgba(255, 255, 255, 0.3) !important;
-    color: #ffffff !important;
+html.dark #message-box.toast-error {
+    background-color: #dc2626; /* red-600 */
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: #ffffff;
 }
 
 #message-box.toast-success,
-html.dark #message-box.toast-success,
-html[data-theme="dark"] #message-box.toast-success {
-    background-color: #16a34a !important; /* green-600 */
-    border: 1px solid #22c55e !important; /* green-500 */
-    color: #ffffff !important;
+html.dark #message-box.toast-success {
+    background-color: #16a34a; /* green-600 */
+    border: 1px solid #22c55e; /* green-500 */
+    color: #ffffff;
 }
 
-/* Fallback utility classes for dynamically injected elements */
-.bg-gray-800 {
-    background-color: #1f2937 !important;
+#message-box.toast-info,
+html.dark #message-box.toast-info {
+    background-color: #4f46e5; /* indigo-600 */
+    border: 1px solid #818cf8; /* indigo-400 */
+    color: #ffffff;
 }
-.border-gray-600 {
-    border-color: #4b5563 !important;
-}
-.border-gray-700 {
-    border-color: #374151 !important;
-}
-.border-green-500 {
-    border-color: #22c55e !important;
+
+#message-box.toast-warning,
+html.dark #message-box.toast-warning {
+    background-color: #d97706; /* amber-600 */
+    border: 1px solid #f59e0b; /* amber-500 */
+    color: #ffffff;
 }
 
 /* Exclude sticky elements from transitions to prevent scroll lag */
@@ -1135,11 +1261,11 @@ html[data-theme="dark"] #message-box.toast-success {
 
 @media (min-width: 1024px) {
     main {
-        padding-top: 1rem !important; /* 16px: perfectly matches sticky top clearance (64px navbar + 16px = 80px) */
+        padding-top: 1rem; /* 16px: perfectly matches sticky top clearance (64px navbar + 16px = 80px) */
     }
 
     #summary-column {
-        top: 5rem !important; /* 80px: 64px fixed navbar + 16px comfortable clearance */
+        top: calc(var(--nav-height, 4rem) + 1rem); /* 64px fixed navbar + 16px clearance */
     }
 }
 
@@ -1265,28 +1391,26 @@ html[data-theme="system"] #icon-system {
 }
 
 @media (max-width: 639px) {
-    .system-icon-desktop { display: none !important; }
-    .system-icon-mobile { display: block !important; }
+    .system-icon-desktop { display: none; }
+    .system-icon-mobile { display: block; }
 }
 @media (min-width: 640px) {
-    .system-icon-desktop { display: block !important; }
-    .system-icon-mobile { display: none !important; }
+    .system-icon-desktop { display: block; }
+    .system-icon-mobile { display: none; }
 }
-
-html[lang="en"] #lang-en,
-html[lang="ar"] #lang-ar {
-    background-color: var(--primary-color, #4f46e5);
-    color: #ffffff;
-    font-weight: 700;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-}
-
 
 .summary-grid {
     display: grid;
-    grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1fr);
+    /* v2.9.23 (#52): minmax(0, 1fr) — the old max-content minimum let a
+       long formatted number (Arabic, 9-digit amounts) force the column
+       wider than the card at 412px. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0.75rem;
     align-items: start;
+}
+.summary-grid > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .summary-divider {
@@ -1301,7 +1425,7 @@ html[lang="ar"] #lang-ar {
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
 }
 
-.dark .hover-card:hover {
+html.dark .hover-card:hover {
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 10px 10px -5px rgba(0, 0, 0, 0.3);
     border-color: rgba(99, 102, 241, 0.3);
 }
@@ -1320,8 +1444,8 @@ html[lang="ar"] #lang-ar {
 }
 
 html[dir="rtl"] .check-icon {
-    margin-left: 0 !important;
-    margin-right: auto !important;
+    margin-left: 0;
+    margin-right: auto;
 }
 
 /* --- SEASONAL: Christmas Theme (Enable in December) ---
@@ -1527,7 +1651,7 @@ html[dir="rtl"] .check-icon {
     align-items: center;
 }
 
-.dark .m3-switch-track {
+html.dark .m3-switch-track {
     background-color: #1e293b;
     border-color: #64748b;
 }
@@ -1553,7 +1677,7 @@ html[dir="rtl"] .check-icon {
     box-sizing: border-box;
 }
 
-.dark .m3-switch-thumb {
+html.dark .m3-switch-thumb {
     background-color: #64748b;
 }
 
@@ -1577,7 +1701,7 @@ html[dir="rtl"] .check-icon {
     color: #f8fafc;
 }
 
-.dark .m3-switch-icon-off {
+html.dark .m3-switch-icon-off {
     color: #0f172a;
 }
 
@@ -1603,7 +1727,7 @@ html[dir="rtl"] .check-icon {
     background-color: #ffffff;
 }
 
-.dark .m3-switch-input:checked + .m3-switch-track .m3-switch-thumb {
+html.dark .m3-switch-input:checked + .m3-switch-track .m3-switch-thumb {
     background-color: #0f172a;
 }
 
@@ -1626,11 +1750,11 @@ html[dir="rtl"] .check-icon {
 .m3-switch-input:checked + .m3-switch-purple .m3-switch-icon-on {
     color: #9333ea;
 }
-.dark .m3-switch-input:checked + .m3-switch-purple {
+html.dark .m3-switch-input:checked + .m3-switch-purple {
     background-color: #a855f7;
     border-color: #a855f7;
 }
-.dark .m3-switch-input:checked + .m3-switch-purple .m3-switch-icon-on {
+html.dark .m3-switch-input:checked + .m3-switch-purple .m3-switch-icon-on {
     color: #c084fc;
 }
 
@@ -1642,11 +1766,11 @@ html[dir="rtl"] .check-icon {
 .m3-switch-input:checked + .m3-switch-amber .m3-switch-icon-on {
     color: #d97706;
 }
-.dark .m3-switch-input:checked + .m3-switch-amber {
+html.dark .m3-switch-input:checked + .m3-switch-amber {
     background-color: #f59e0b;
     border-color: #f59e0b;
 }
-.dark .m3-switch-input:checked + .m3-switch-amber .m3-switch-icon-on {
+html.dark .m3-switch-input:checked + .m3-switch-amber .m3-switch-icon-on {
     color: #fbbf24;
 }
 
@@ -1658,11 +1782,11 @@ html[dir="rtl"] .check-icon {
 .m3-switch-input:checked + .m3-switch-green .m3-switch-icon-on {
     color: #16a34a;
 }
-.dark .m3-switch-input:checked + .m3-switch-green {
+html.dark .m3-switch-input:checked + .m3-switch-green {
     background-color: #10b981;
     border-color: #10b981;
 }
-.dark .m3-switch-input:checked + .m3-switch-green .m3-switch-icon-on {
+html.dark .m3-switch-input:checked + .m3-switch-green .m3-switch-icon-on {
     color: #34d399;
 }
 
@@ -1767,52 +1891,52 @@ button:active:not(:disabled) {
 .lang-option:focus,
 .lang-option.active-option,
 .lang-option:focus-visible {
-    outline: 2px solid var(--primary-color, #6366f1) !important;
+    outline: 2px solid var(--primary-color);
     outline-offset: -2px;
-    background-color: rgba(99, 102, 241, 0.08) !important;
+    background-color: rgba(99, 102, 241, 0.08);
 }
-.dark .freq-option:focus,
-.dark .freq-option.active-option,
-.dark .freq-option:focus-visible,
-.dark .theme-option:focus,
-.dark .theme-option.active-option,
-.dark .theme-option:focus-visible,
-.dark .lang-option:focus,
-.dark .lang-option.active-option,
-.dark .lang-option:focus-visible {
-    outline-color: #818cf8 !important;
-    background-color: rgba(99, 102, 241, 0.18) !important;
+html.dark .freq-option:focus,
+html.dark .freq-option.active-option,
+html.dark .freq-option:focus-visible,
+html.dark .theme-option:focus,
+html.dark .theme-option.active-option,
+html.dark .theme-option:focus-visible,
+html.dark .lang-option:focus,
+html.dark .lang-option.active-option,
+html.dark .lang-option:focus-visible {
+    outline-color: #818cf8;
+    background-color: rgba(99, 102, 241, 0.18);
 }
 
 /* Enhanced focus ring contrast for custom dropdown triggers */
 #theme-toggle:focus-visible,
 #lang-toggle:focus-visible {
-    outline: 2px solid #4f46e5 !important;
-    outline-offset: 2px !important;
-    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.2) !important;
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.2);
 }
-.dark #theme-toggle:focus-visible,
-.dark #lang-toggle:focus-visible {
-    outline-color: #a5b4fc !important;
-    box-shadow: 0 0 0 4px rgba(165, 180, 252, 0.25) !important;
+html.dark #theme-toggle:focus-visible,
+html.dark #lang-toggle:focus-visible {
+    outline-color: #a5b4fc;
+    box-shadow: 0 0 0 4px rgba(165, 180, 252, 0.25);
 }
 
 #freq-trigger:focus-visible {
-    outline: 2px solid #4f46e5 !important;
-    outline-offset: -2px !important;
+    outline: 2px solid #4f46e5;
+    outline-offset: -2px;
     border-radius: 0.5rem;
 }
-.dark #freq-trigger:focus-visible {
-    outline-color: #a5b4fc !important;
+html.dark #freq-trigger:focus-visible {
+    outline-color: #a5b4fc;
 }
 
 .input-group:has(#freq-trigger:focus-visible) {
-    border-color: #4f46e5 !important;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2) !important;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2);
 }
-.dark .input-group:has(#freq-trigger:focus-visible) {
-    border-color: #a5b4fc !important;
-    box-shadow: 0 0 0 3px rgba(165, 180, 252, 0.25) !important;
+html.dark .input-group:has(#freq-trigger:focus-visible) {
+    border-color: #a5b4fc;
+    box-shadow: 0 0 0 3px rgba(165, 180, 252, 0.25);
 }
 
 @media (forced-colors: active) {
@@ -1828,105 +1952,6 @@ button:active:not(:disabled) {
         outline: 2px solid Highlight !important;
         outline-offset: 2px !important;
     }
-}
-
-/* Custom Radio Button Animations */
-input[type="radio"][name="calc-target"] {
-    appearance: none;
-    -webkit-appearance: none;
-    position: relative;
-    width: 1.25rem;
-    height: 1.25rem;
-    border: 2px solid #d1d5db;
-    border-radius: 50%;
-    background-color: transparent;
-    cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-input[type="radio"][name="calc-target"]::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 0;
-    height: 0;
-    background: linear-gradient(135deg, #6366f1 0%, #818cf8 100%);
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-    transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-input[type="radio"][name="calc-target"]::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0);
-    transition: box-shadow 0.3s ease-out;
-}
-
-input[type="radio"][name="calc-target"]:hover {
-    border-color: #6366f1;
-    transform: scale(1.1);
-}
-
-input[type="radio"][name="calc-target"]:checked {
-    border-color: #6366f1;
-    animation: radio-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-input[type="radio"][name="calc-target"]:checked::before {
-    width: 10px;
-    height: 10px;
-}
-
-input[type="radio"][name="calc-target"]:checked::after {
-    animation: radio-ring-pulse 0.4s ease-out;
-}
-
-@keyframes radio-pop {
-    0% {
-        transform: scale(1);
-    }
-
-    40% {
-        transform: scale(1.2);
-    }
-
-    100% {
-        transform: scale(1);
-    }
-}
-
-@keyframes radio-ring-pulse {
-    0% {
-        box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.5);
-    }
-
-    100% {
-        box-shadow: 0 0 0 8px rgba(99, 102, 241, 0);
-    }
-}
-
-.dark input[type="radio"][name="calc-target"] {
-    border-color: #4b5563;
-}
-
-.dark input[type="radio"][name="calc-target"]:hover {
-    border-color: #818cf8;
-}
-
-.dark input[type="radio"][name="calc-target"]:checked {
-    border-color: #818cf8;
-}
-
-.dark input[type="radio"][name="calc-target"]:checked::before {
-    background: linear-gradient(135deg, #818cf8 0%, #a5b4fc 100%);
 }
 
 /* Enhanced button active states for tactile feel */
@@ -1989,32 +2014,9 @@ button:active {
     border-bottom: 8px solid #6366f1;
 }
 
-/* Arrow points left when tooltip is next to radio button */
-.tutorial-tooltip.from-radio::before {
-    top: 50%;
-    left: -8px;
-    transform: translateY(-50%);
-    border-top: 8px solid transparent;
-    border-bottom: 8px solid transparent;
-    border-right: 8px solid #6366f1;
-    border-left: none;
-}
-
 html[dir="rtl"] .tutorial-tooltip::before {
     left: auto;
     right: 20px;
-}
-
-/* RTL from-radio: arrow on RIGHT side pointing RIGHT toward radio button */
-html[dir="rtl"] .tutorial-tooltip.from-radio.rtl-arrow::before {
-    top: 50%;
-    left: auto !important;
-    right: -8px !important;
-    transform: translateY(-50%);
-    border-top: 8px solid transparent;
-    border-bottom: 8px solid transparent;
-    border-left: 8px solid #4f46e5 !important;
-    border-right: none !important;
 }
 
 .tutorial-tooltip-btn {
@@ -2061,39 +2063,6 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.rtl-arrow::before {
 
 .tutorial-tooltip.pulse {
     animation: tooltip-appear 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), tooltip-pulse 2s ease-in-out infinite 0.4s;
-}
-
-/* From-radio: horizontal slide-in animation */
-@keyframes tooltip-appear-horizontal {
-    0% {
-        opacity: 0;
-        transform: translateY(-50%) translateX(-15px) scale(0.9);
-    }
-
-    100% {
-        opacity: 1;
-        transform: translateY(-50%) translateX(0) scale(1);
-    }
-}
-
-html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
-    animation: tooltip-appear-horizontal-rtl 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), tooltip-pulse 2s ease-in-out infinite 0.4s;
-}
-
-@keyframes tooltip-appear-horizontal-rtl {
-    0% {
-        opacity: 0;
-        transform: translateY(-50%) translateX(15px) scale(0.9);
-    }
-
-    100% {
-        opacity: 1;
-        transform: translateY(-50%) translateX(0) scale(1);
-    }
-}
-
-.tutorial-tooltip.from-radio.pulse {
-    animation: tooltip-appear-horizontal 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), tooltip-pulse 2s ease-in-out infinite 0.4s;
 }
 
 /* Mobile Stamp Row Tooltip (Schedule Table) */
@@ -2159,7 +2128,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     width: 100%;
     max-width: 420px;
     background-color: #ffffff;
-    border-radius: 1.5rem 1.5rem 0 0;
+    border-radius: var(--sheet-radius);
     box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.2);
     transform: translateY(100%);
     transition: transform 0.4s cubic-bezier(0.34, 1.25, 0.64, 1);
@@ -2168,7 +2137,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     padding-bottom: env(safe-area-inset-bottom);
 }
 
-.dark .date-picker-modal {
+html.dark .date-picker-modal {
     background-color: #1f2937;
 }
 
@@ -2194,7 +2163,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     border-bottom: 1px solid #e5e7eb;
 }
 
-.dark .date-picker-header {
+html.dark .date-picker-header {
     border-bottom-color: #374151;
 }
 
@@ -2204,7 +2173,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     color: #374151;
 }
 
-.dark .date-picker-title {
+html.dark .date-picker-title {
     color: #e5e7eb;
 }
 
@@ -2224,11 +2193,11 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     background-color: #f3f4f6;
 }
 
-.dark .date-picker-btn.cancel {
+html.dark .date-picker-btn.cancel {
     color: #9ca3af;
 }
 
-.dark .date-picker-btn.cancel:hover {
+html.dark .date-picker-btn.cancel:hover {
     background-color: #374151;
 }
 
@@ -2240,11 +2209,11 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     background-color: #eef2ff;
 }
 
-.dark .date-picker-btn.confirm {
+html.dark .date-picker-btn.confirm {
     color: #818cf8;
 }
 
-.dark .date-picker-btn.confirm:hover {
+html.dark .date-picker-btn.confirm:hover {
     background-color: rgba(99, 102, 241, 0.15);
 }
 
@@ -2258,12 +2227,12 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     background-color: #d1fae5;
 }
 
-.dark .date-picker-btn.today {
+html.dark .date-picker-btn.today {
     color: #34d399;
     background-color: rgba(52, 211, 153, 0.15);
 }
 
-.dark .date-picker-btn.today:hover {
+html.dark .date-picker-btn.today:hover {
     background-color: rgba(52, 211, 153, 0.25);
 }
 
@@ -2273,7 +2242,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     border-bottom: 1px solid #e5e7eb;
 }
 
-.dark .date-picker-title-bar {
+html.dark .date-picker-title-bar {
     border-bottom-color: #374151;
 }
 
@@ -2296,7 +2265,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     z-index: 1;
 }
 
-.dark .date-picker-highlight {
+html.dark .date-picker-highlight {
     background-color: #374151;
 }
 
@@ -2361,11 +2330,11 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     font-weight: 600;
 }
 
-.dark .date-picker-item {
+html.dark .date-picker-item {
     color: #6b7280;
 }
 
-.dark .date-picker-item.selected-static {
+html.dark .date-picker-item.selected-static {
     color: #f3f4f6;
 }
 
@@ -2581,45 +2550,45 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     }
 }
 
-.dark .mdp-nav-btn {
+html.dark .mdp-nav-btn {
     color: #e5e7eb;
 }
 
-.dark .mdp-nav-btn:hover:not(:disabled),
-.dark .mdp-view-toggle:hover {
+html.dark .mdp-nav-btn:hover:not(:disabled),
+html.dark .mdp-view-toggle:hover {
     background-color: #374151;
 }
 
-.dark .mdp-view-toggle {
+html.dark .mdp-view-toggle {
     color: #f3f4f6;
 }
 
-.dark .mdp-nav[data-view="wheel"] .mdp-view-toggle {
+html.dark .mdp-nav[data-view="wheel"] .mdp-view-toggle {
     color: #818cf8;
 }
 
-.dark .mdp-weekday {
+html.dark .mdp-weekday {
     color: #9ca3af;
 }
 
-.dark .mdp-day {
+html.dark .mdp-day {
     color: #f3f4f6;
 }
 
-.dark .mdp-day.outside-month {
+html.dark .mdp-day.outside-month {
     color: #6b7280;
 }
 
-.dark .mdp-day.today:not(.selected) {
+html.dark .mdp-day.today:not(.selected) {
     box-shadow: inset 0 0 0 1.5px #818cf8;
 }
 
-.dark .mdp-day.selected {
+html.dark .mdp-day.selected {
     background-color: #6366f1;
     color: #ffffff;
 }
 
-.dark .mdp-day:focus-visible {
+html.dark .mdp-day:focus-visible {
     box-shadow: 0 0 0 2px #1f2937, 0 0 0 4px #818cf8;
 }
 
@@ -2645,7 +2614,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     transform-origin: center center;
 }
 
-.dark .desktop-calendar-modal {
+html.dark .desktop-calendar-modal {
     background-color: #1f2937;
 }
 
@@ -2668,7 +2637,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     direction: ltr;
 }
 
-.dark .desktop-calendar-header {
+html.dark .desktop-calendar-header {
     border-bottom-color: #374151;
 }
 
@@ -2679,7 +2648,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     margin: 0;
 }
 
-.dark .desktop-calendar-header h2 {
+html.dark .desktop-calendar-header h2 {
     color: #f3f4f6;
 }
 
@@ -2700,11 +2669,11 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     color: #374151;
 }
 
-.dark .desktop-calendar-close {
+html.dark .desktop-calendar-close {
     color: #9ca3af;
 }
 
-.dark .desktop-calendar-close:hover {
+html.dark .desktop-calendar-close:hover {
     background-color: #374151;
     color: #f3f4f6;
 }
@@ -2714,12 +2683,13 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     border-bottom: 1px solid #e5e7eb;
 }
 
-.dark .desktop-calendar-input-row {
+html.dark .desktop-calendar-input-row {
     border-bottom-color: #374151;
 }
 
 .desktop-calendar-input {
     width: 100%;
+    direction: ltr; /* v2.9.24 (F13): plain values need the LTR guarantee here too */
     padding: 0.625rem 0.875rem;
     font-size: 1rem;
     border: 1px solid #d1d5db;
@@ -2729,7 +2699,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     outline: none;
     transition: border-color 0.15s, box-shadow 0.15s;
     text-align: center;
-    font-family: system-ui, -apple-system, sans-serif;
+    font-family: inherit;
 }
 
 .desktop-calendar-input:focus {
@@ -2737,13 +2707,13 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
 }
 
-.dark .desktop-calendar-input {
+html.dark .desktop-calendar-input {
     background-color: #374151;
     border-color: #4b5563;
     color: #f3f4f6;
 }
 
-.dark .desktop-calendar-input:focus {
+html.dark .desktop-calendar-input:focus {
     border-color: #818cf8;
     box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2);
 }
@@ -2755,7 +2725,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     min-height: 1rem;
 }
 
-.dark .desktop-calendar-error {
+html.dark .desktop-calendar-error {
     color: #f87171;
 }
 
@@ -2784,11 +2754,11 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     color: #374151;
 }
 
-.dark .desktop-calendar-nav-btn {
+html.dark .desktop-calendar-nav-btn {
     color: #9ca3af;
 }
 
-.dark .desktop-calendar-nav-btn:hover {
+html.dark .desktop-calendar-nav-btn:hover {
     background-color: #374151;
     color: #f3f4f6;
 }
@@ -2859,30 +2829,30 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     color: #4f46e5;
 }
 
-.dark .dcal-custom-trigger {
+html.dark .dcal-custom-trigger {
     background-color: #374151;
     border-color: #4b5563;
     color: #f3f4f6;
 }
 
-.dark .dcal-custom-trigger:hover, .dark .dcal-custom-trigger:focus {
+html.dark .dcal-custom-trigger:hover, html.dark .dcal-custom-trigger:focus {
     border-color: #818cf8;
 }
 
-.dark .dcal-custom-dropdown {
+html.dark .dcal-custom-dropdown {
     background: #1f2937;
     border-color: #374151;
 }
 
-.dark .dcal-dropdown-option {
+html.dark .dcal-dropdown-option {
     color: #f3f4f6;
 }
 
-.dark .dcal-dropdown-option:hover {
+html.dark .dcal-dropdown-option:hover {
     background: rgba(99, 102, 241, 0.15);
 }
 
-.dark .dcal-dropdown-option.selected {
+html.dark .dcal-dropdown-option.selected {
     background: rgba(99, 102, 241, 0.25);
     color: #818cf8;
 }
@@ -2894,7 +2864,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     border-bottom: 1px solid #e5e7eb;
 }
 
-.dark .desktop-calendar-weekdays {
+html.dark .desktop-calendar-weekdays {
     border-bottom-color: #374151;
 }
 
@@ -2907,7 +2877,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     text-transform: uppercase;
 }
 
-.dark .desktop-calendar-weekday {
+html.dark .desktop-calendar-weekday {
     color: #9ca3af;
 }
 
@@ -3027,33 +2997,33 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     pointer-events: none;
 }
 
-.dark .desktop-calendar-day {
+html.dark .desktop-calendar-day {
     color: #e5e7eb;
 }
 
-.dark .desktop-calendar-day:hover:not(.disabled):not(.selected) {
+html.dark .desktop-calendar-day:hover:not(.disabled):not(.selected) {
     background-color: #374151;
 }
 
-.dark .desktop-calendar-day.outside-month {
+html.dark .desktop-calendar-day.outside-month {
     color: #6b7280;
 }
 
-.dark .desktop-calendar-day.today {
+html.dark .desktop-calendar-day.today {
     background-color: rgba(52, 211, 153, 0.2);
     color: #34d399;
 }
 
-.dark .desktop-calendar-day.selected {
+html.dark .desktop-calendar-day.selected {
     background-color: #6366f1;
     color: #ffffff;
 }
 
-.dark .desktop-calendar-day.selected:hover {
+html.dark .desktop-calendar-day.selected:hover {
     background-color: #4f46e5;
 }
 
-.dark .desktop-calendar-day.disabled {
+html.dark .desktop-calendar-day.disabled {
     color: #4b5563;
 }
 
@@ -3065,7 +3035,7 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     border-top: 1px solid #e5e7eb;
 }
 
-.dark .desktop-calendar-footer {
+html.dark .desktop-calendar-footer {
     border-top-color: #374151;
 }
 
@@ -3091,12 +3061,12 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     background-color: #d1fae5;
 }
 
-.dark .desktop-calendar-btn.today {
+html.dark .desktop-calendar-btn.today {
     color: #34d399;
     background-color: rgba(52, 211, 153, 0.15);
 }
 
-.dark .desktop-calendar-btn.today:hover {
+html.dark .desktop-calendar-btn.today:hover {
     background-color: rgba(52, 211, 153, 0.25);
 }
 
@@ -3108,11 +3078,11 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     background-color: #f3f4f6;
 }
 
-.dark .desktop-calendar-btn.cancel {
+html.dark .desktop-calendar-btn.cancel {
     color: #9ca3af;
 }
 
-.dark .desktop-calendar-btn.cancel:hover {
+html.dark .desktop-calendar-btn.cancel:hover {
     background-color: #374151;
 }
 
@@ -3125,11 +3095,11 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     background-color: #4338ca;
 }
 
-.dark .desktop-calendar-btn.confirm {
+html.dark .desktop-calendar-btn.confirm {
     background-color: #6366f1;
 }
 
-.dark .desktop-calendar-btn.confirm:hover {
+html.dark .desktop-calendar-btn.confirm:hover {
     background-color: #4f46e5;
 }
 
@@ -3138,13 +3108,13 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
 /* ============================================= */
 
 .modal {
-    overscroll-behavior-x: none !important;
+    overscroll-behavior-x: none;
     overscroll-behavior-y: contain;
     touch-action: pan-y;
 }
 
 .modal-container {
-    overscroll-behavior-x: none !important;
+    overscroll-behavior-x: none;
     overscroll-behavior-y: contain;
     touch-action: pan-y;
     will-change: transform, opacity;
@@ -3152,26 +3122,48 @@ html[dir="rtl"] .tutorial-tooltip.from-radio.pulse {
     -webkit-backface-visibility: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* v2.9.28 (§9b): shared modal shell — the class soup identical on
+       all four .modal-container divs (bg-white, w-full, mx-auto,
+       rounded-t-2xl/rounded-b-none, shadow-2xl, z-50, border-t,
+       border-gray-200) now lives here; only the differing classes
+       (max-w, heights, overflow/flex) and the JS-toggled animation
+       classes stay inline. Dark bg/border are owned by the
+       html.dark rule below. The mobile sheet radius/shadow blocks
+       further down still win on mobile, exactly as before. */
+    width: 100%;
+    margin-inline: auto;
+    background-color: #ffffff;
+    border-top-width: 1px;
+    border-top-style: solid;
+    border-color: #e5e7eb;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+    z-index: 50;
 }
 
-.dark .modal-container {
-    background-color: #1f2937 !important;
-    border-color: #374151 !important;
+html.dark .modal-container {
+    background-color: #1f2937;
+    border-color: #374151;
 }
 
 @media (max-width: 767px) {
     .modal-container {
         /* Matching calendar mobile bottom sheet spring/bounce transition & shape */
-        border-radius: 1.5rem 1.5rem 0 0 !important;
-        box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.2) !important;
-        transition: transform 0.4s cubic-bezier(0.34, 1.25, 0.64, 1) !important;
+        border-radius: var(--sheet-radius);
+        box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.2);
+        transition: transform 0.4s cubic-bezier(0.34, 1.25, 0.64, 1);
     }
 }
 
 @media (min-width: 768px) {
     .modal-container {
         /* Smooth transform and opacity transition with zero text rasterization snap */
-        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        /* v2.9.28 (§9b): md: variants of the shared shell (see base rule). */
+        width: 91.666667%;
+        border-width: 1px;
+        border-style: solid;
+        border-radius: 1rem;
     }
 }
 
@@ -3282,6 +3274,17 @@ html.dark .donut-legend-item:hover {
     max-width: 360px;
 }
 
+/* v2.9.56: donut centre value is an amount now (Total Payment by default),
+   not a percentage — it needs a smaller size to fit the ~83px hole at the
+   148px mobile visual size. --long drops a further step for 10+ char amounts. */
+.donut-center-val {
+    font-size: 1rem;
+    line-height: 1.25;
+}
+.donut-center-val--long {
+    font-size: .875rem;
+}
+
 @media (min-width: 640px) {
     .donut-chart-container {
         flex-direction: row;
@@ -3300,6 +3303,12 @@ html.dark .donut-legend-item:hover {
         min-width: 160px;
         max-width: 240px;
     }
+    .donut-center-val {
+        font-size: 1.25rem;
+    }
+    .donut-center-val--long {
+        font-size: 1.125rem;
+    }
 }
 
 /* Smart Scroll Alignment (Mobile & Desktop) */
@@ -3307,11 +3316,10 @@ html.dark .donut-legend-item:hover {
     scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
 }
 
-@media (min-width: 1024px) {
-    #summary-column {
-        top: calc(4rem + 1rem); /* 80px: cleanly clears the 64px fixed navbar */
-    }
-}
+/* v2.9.23 (#50): the calc(4rem + 1rem) rule is deleted — the
+   top: 5rem !important rule above always won, so this was dead code
+   that looked authoritative. One --nav-height variable owns the
+   offset now (see :root). */
 
 /* Mobile bottom sheet drag handle */
 .modal-drag-handle {
@@ -3332,20 +3340,20 @@ html.dark .donut-legend-item:hover {
     border-radius: 9999px;
 }
 
-.dark .modal-drag-bar {
+html.dark .modal-drag-bar {
     background-color: #4b5563;
 }
 
 @media (min-width: 768px) {
     .modal-drag-handle,
     .date-picker-drag-handle {
-        display: none !important;
+        display: none;
     }
 }
 
 /* Dark mode separator fallback for collateral card header */
-.dark .dark\:border-indigo-900\/40,
-:is(.dark *) .dark\:border-indigo-900\/40 {
+html.dark .dark\:border-indigo-900\/40,
+:is(html.dark *) .dark\:border-indigo-900\/40 {
     border-color: rgb(49 46 129 / 0.4);
 }
 
@@ -3394,28 +3402,28 @@ html.dark .donut-legend-item:hover {
     background-color: #f5f3ff;
 }
 
-.dark .history-card {
-    background-color: #374151 !important; /* elevated card above dark:bg-gray-800 modal */
-    border-color: #4b5563 !important;     /* gray-600 */
+html.dark .history-card {
+    background-color: #374151; /* elevated card above dark:bg-gray-800 modal */
+    border-color: #4b5563;     /* gray-600 */
 }
 
-.dark .history-card:hover {
-    border-color: #6366f1 !important;     /* indigo-500 */
-    background-color: #1f2937 !important; /* gray-800 */
+html.dark .history-card:hover {
+    border-color: #6366f1;     /* indigo-500 */
+    background-color: #1f2937; /* gray-800 */
 }
 
-.dark .history-card .delete-btn {
-    background-color: rgba(185, 28, 28, 0.25) !important;
-    color: #fca5a5 !important;
+html.dark .history-card .delete-btn {
+    background-color: rgba(185, 28, 28, 0.25);
+    color: #fca5a5;
 }
 
-.dark .history-card .delete-btn:hover {
-    background-color: rgba(185, 28, 28, 0.5) !important;
-    color: #ffffff !important;
+html.dark .history-card .delete-btn:hover {
+    background-color: rgba(185, 28, 28, 0.5);
+    color: #ffffff;
 }
 
 #history-modal .modal-content {
-    padding-bottom: 1.5rem !important;
+    padding-bottom: 1.5rem;
 }
 
 /* ============================================= */
@@ -3473,13 +3481,13 @@ html.dark .donut-legend-item:hover {
     transform: scale(0.97);
 }
 
-.dark .global-toolbar-btn {
+html.dark .global-toolbar-btn {
     background-color: #111827;
     border-color: #1f2937;
     color: #e5e7eb;
 }
 
-.dark .global-toolbar-btn:hover:not(:disabled) {
+html.dark .global-toolbar-btn:hover:not(:disabled) {
     background-color: #1f2937;
     border-color: #374151;
 }
@@ -3494,12 +3502,12 @@ html.dark .donut-legend-item:hover {
     border-color: #fca5a5;
 }
 
-.dark .global-toolbar-btn-danger {
+html.dark .global-toolbar-btn-danger {
     color: #f87171;
     border-color: rgba(153, 27, 27, 0.45);
 }
 
-.dark .global-toolbar-btn-danger:hover:not(:disabled) {
+html.dark .global-toolbar-btn-danger:hover:not(:disabled) {
     background-color: rgba(127, 29, 29, 0.25);
     border-color: rgba(185, 28, 28, 0.65);
 }
@@ -3523,7 +3531,7 @@ html.dark .donut-legend-item:hover {
     }
 }
 
-.dark .freq-notice-card {
+html.dark .freq-notice-card {
     background-color: rgba(31, 41, 55, 0.55);
     border: 1px solid rgba(55, 65, 81, 0.7);
 }
@@ -3554,7 +3562,7 @@ html.dark .donut-legend-item:hover {
     border: 1px solid rgba(13, 148, 136, 0.22);
 }
 
-.dark .freq-notice-badge {
+html.dark .freq-notice-badge {
     background-color: rgba(20, 184, 166, 0.12);
     color: #5eead4;
     border: 1px solid rgba(20, 184, 166, 0.25);
@@ -3573,6 +3581,7 @@ html.dark .donut-legend-item:hover {
     display: none;
 }
 
+}
 @media print {
     body.is-printing-android > *:not(#android-native-print-host) {
         display: none !important;
@@ -3585,3 +3594,292 @@ html.dark .donut-legend-item:hover {
     }
 }
 
+/* [#SEC-PRINT] Print Media Queries — v2.9.23 (Stage 8, #56).
+   The TOC promised this section but only the Android native-print
+   host existed. A normal browser print (Ctrl+P / Share > Print)
+   hides the app chrome and prints the result + schedule on light
+   ink. The Android host block above still wins when
+   body.is-printing-android is set (export.js clears it on
+   afterprint and via a 2500ms fallback). */
+@media print {
+    /* App chrome — never print these. */
+    .ux-mobile-bottom-bar,
+    #install-button,
+    .back-to-top,
+    .global-toolbar,
+    #message-box,
+    .modal,
+    #iscore-modal,
+    #about-modal,
+    #whats-new-modal,
+    #history-modal,
+    .desktop-calendar,
+    #desktop-cal,
+    .tooltip,
+    .tutorial-tooltip,
+    .stamp-tooltip,
+    #mobile-bottom-bar,
+    .ux-tenor-chips-container,
+    nav,
+    #nav-placeholder,
+    #visuals-section,
+    #copy-summary-btn,
+    #close-schedule-btn,
+    #summary-final-inst-container {
+        display: none !important;
+    }
+
+    /* Expand the schedule — it is a scrollable region on screen. */
+    #schedule-container,
+    .schedule-scroll,
+    #results-section,
+    #summary-column {
+        max-height: none !important;
+        overflow: visible !important;
+        position: static !important;
+        top: auto !important;
+    }
+
+    /* v2.9.60: show the schedule in a menu-initiated print even when it is
+       closed on screen — the Print button already forces the clone visible
+       (export.js strips hidden/max-h-0/opacity-0); the native path only
+       removed max-height/overflow, so it printed no schedule at all. */
+    #schedule-container {
+        display: block !important;
+        opacity: 1 !important;
+    }
+
+    /* Light ink on paper. */
+    body {
+        background: #ffffff !important;
+        color: #111827 !important;
+    }
+    html {
+        background-color: #ffffff !important;
+    }
+    .dark body, body.dark {
+        background: #ffffff !important;
+        color: #111827 !important;
+    }
+    * {
+        box-shadow: none !important;
+        text-shadow: none !important;
+    }
+    /* v2.9.58: force light ink for the summary + schedule in print.
+       Dark-theme text colours survive while backgrounds drop, so dark
+       mode printed washed-out. Mirrors the iframe path (summary * black,
+       thead #000). */
+    #summary-section {
+        background: #ffffff !important;
+    }
+    #summary-section * {
+        color: black !important;
+    }
+    #schedule-container {
+        background: #ffffff !important;
+    }
+    #schedule-container th,
+    #schedule-container td {
+        color: #111827 !important;
+    }
+    /* v2.9.59: money numbers + their headers align RIGHT in both languages.
+       The old alignment was text-align: end, which flips with direction — in
+       RTL (Arabic) it left-aligned the numbers, so decimal points did not line
+       up and headers sat apart from their columns. Numbers are LTR strings
+       whose decimal edge is their right side, so the alignment is absolute
+       (right), not directional (end). The No. column stays centred. */
+    #schedule-container th:not(:first-child),
+    #schedule-container td:not(:first-child) {
+        text-align: right !important;
+    }
+    /* v2.9.58: the assumptions panel sits OUTSIDE #summary-section, so the
+       light-ink rules above never reached it — in dark mode its text
+       printed washed-out on its (intentional) #f9fafb box. Keep the box,
+       force the ink (same grey + ink as the iframe print path). */
+    #assumptions-panel {
+        background: #f9fafb !important;
+    }
+    #assumptions-panel * {
+        color: #111827 !important;
+    }
+    main {
+        padding-top: 0 !important;
+    }
+    a { color: #111827 !important; text-decoration: none !important; }
+}
+@layer app {
+
+/* ================= v2.9.10 ================= */
+
+/* Embedded fonts (Roboto + Noto Sans Arabic, same files as the
+   directories) so the app looks identical on every device, including
+   Windows, instead of the system font (Segoe UI on Windows). Same
+   selector list as the rule at the top of this file, later in the
+   cascade, so it wins. */
+html, body, input, select, textarea, button, table {
+    font-family: 'Noto Sans Arabic', Roboto, system-ui, -apple-system, 'Segoe UI', Arial, Tahoma, sans-serif;
+}
+
+/* Field steppers: small +/- buttons inside the input group.
+   The target field's steppers hide (it is read-only). Steps:
+   amount/installment +/-100, rate +/-0.25, period +/-1 month. */
+.stepper-btn {
+    /* v2.9.15: a long press must not scroll the page or summon a
+       double-tap zoom while the value is repeating. */
+    touch-action: none;
+    flex: 0 0 auto;
+    width: 2rem;
+    min-width: 2rem;
+    align-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1;
+    color: #6b7280;
+    background-color: transparent;
+    border: 0;
+    border-radius: 0.375rem;
+    cursor: pointer;
+    padding: 0;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.stepper-btn:hover { background-color: #f3f4f6; color: #111827; }
+.stepper-btn:active { background-color: #e5e7eb; }
+html.dark .stepper-btn { color: #9ca3af; }
+html.dark .stepper-btn:hover { background-color: #374151; color: #f9fafb; }
+html.dark .stepper-btn:active { background-color: #4b5563; }
+.input-group.active-target .stepper-btn { display: none; }
+
+/* v2.9.12: the stepper pair keeps one visual order in both languages —
+   − on the left, + on the right (like English). The flex direction
+   follows the page dir, so the orders swap in RTL to cancel the flip. */
+.stepper-btn[data-step^="-"] { order: 1; }
+.stepper-btn:not([data-step^="-"]) { order: 2; }
+[dir="rtl"] .stepper-btn[data-step^="-"] { order: 2; }
+[dir="rtl"] .stepper-btn:not([data-step^="-"]) { order: 1; }
+
+/* Stale-result banner in plain CSS. The Tailwind dark: variants used
+   before (dark:bg-amber-900/30, dark:text-amber-200, ...) do not exist
+   in the compiled tailwind.css, so dark mode showed a light cream box. */
+.stale-result-card {
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+    border: 1px solid #fde68a;
+    background-color: #fffbeb;
+    text-align: center;
+}
+.stale-result-text {
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.5;
+    color: #92400e;
+}
+html.dark .stale-result-card {
+    border-color: #6b5518;
+    background-color: #292312;
+}
+html.dark .stale-result-text { color: #fcd34d; }
+
+/* The disabled Save button was unreadable in light mode: browsers
+   paint disabled button text in a washed-out gray. Keep it visibly
+   disabled but legible. */
+.global-toolbar-btn:disabled {
+    color: #6b7280;
+    background-color: #f9fafb;
+    border-color: #e5e7eb;
+    cursor: not-allowed;
+}
+html.dark .global-toolbar-btn:disabled {
+    color: #9ca3af;
+    background-color: #1f2937;
+    border-color: #374151;
+}
+
+/* Summary hero: the solved quantity first and biggest, so the eye
+   lands on the answer before the echo grids below. */
+.summary-hero {
+    text-align: center;
+    padding: 0.25rem 0 0.75rem;
+}
+.summary-hero-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 600;
+    color: rgba(224, 231, 255, 0.85);
+    margin-bottom: 0.25rem;
+}
+.summary-hero-value {
+    font-size: 2rem;
+    line-height: 1.1;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: #ffffff;
+}
+
+/* Floating back-to-top, mobile only. A labelled pill sitting above the
+   bottom bar, so it cannot be confused with the bar's "Details" button. */
+.back-to-top {
+    position: fixed;
+    /* v2.9.23 (#49): 9rem, above the install button (which occupies
+       ~72-120px from the bottom). The old 5.5rem overlapped it on
+       phones in LTR. */
+    bottom: 9rem;
+    inset-inline-end: 1rem;
+    z-index: 46;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.6rem 0.9rem;
+    border-radius: 9999px;
+    border: 1px solid #c7d2fe;
+    background-color: #4f46e5;
+    color: #ffffff;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.4);
+    cursor: pointer;
+    /* v2.9.30: fade + slide instead of popping in — visibility flips
+       only after the fade-out finishes, immediately on fade-in. */
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+}
+.back-to-top.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    pointer-events: auto;
+    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s;
+}
+/* v2.10.3: idle fade — the visible pill dims to 40% after 2.5s without
+   input (js/ux-features.js adds .is-idle). Opacity only: it stays
+   tappable, and the 0.25s transition above animates the fade. */
+.back-to-top.is-visible.is-idle {
+    opacity: .4;
+}
+@media (prefers-reduced-motion: reduce) {
+    .back-to-top, .back-to-top.is-visible { transition: none; }
+}
+.back-to-top:active { transform: scale(0.96); }
+html.dark .back-to-top {
+    border-color: #4338ca;
+    background-color: #4338ca;
+}
+@media (min-width: 1024px) {
+    .back-to-top { display: none !important; }
+}
+
+/* v2.10.4: the 13rem phone bottom padding on <main> added in v2.10.3
+   is REMOVED — user feedback: it pushed the schedule up and added
+   dead scroll space for no reason. The pill already fades to 40%
+   when idle, so overlap at max scroll is acceptable; the Tailwind
+   pb-24 on <main> still clears the bottom bar. */
+
+}

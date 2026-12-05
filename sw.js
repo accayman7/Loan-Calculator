@@ -1,5 +1,9 @@
 // sw.js - Service Worker (Local-Only Mode)
 // Consumes shared version from js/version.js
+// APP VERSION STAMP 2.10.7 — change this line on every release. Chrome's
+// registration.update() compares sw.js byte-for-byte: a bump of version.js
+// alone (this file's importScripts target) is invisible to it, so without
+// a stamp here the manual/periodic check can never see a new version.
 importScripts('./js/version.js');
 
 const CACHE_NAME = 'loan-calc-v' + self.APP_VERSION;
@@ -10,9 +14,19 @@ const PRE_CACHE = [
   './index.html',
   './manifest.json',
   './icon.png',
+  './icon-192.png',
+  // v2.9.20 (#38): the maskable icon (same artwork, scaled into the
+  // central 80% safe zone on the brand-indigo background).
+  './icon-maskable.png',
   './icon.ico',
   './tailwind.css',
+  // v2.9.20 (#36): fonts.css is precached too — it carries the embedded
+  // Roboto + Noto Sans Arabic the whole look depends on. Before this,
+  // an offline-first load could render in system fonts (the Windows
+  // font the user rejected) because fonts.css was only runtime-cached.
+  './fonts.css',
   './app.css',
+  './ux-modern.css',
   './js/version.js',
   './js/translations.js',
   './js/logic.js',
@@ -23,14 +37,21 @@ const PRE_CACHE = [
   './js/tooltip.js',
   './js/dateinput.js',
   './js/datepicker.js',
+  './js/datepicker-desktop.js',
   './js/collaterals.js',
   './js/earlysettlement.js',
   './js/selfsufficient.js',
+  './js/ss-offer.js',
   './js/history.js',
   './js/export.js',
+  './js/iscore-data.js',
+  './js/iscore-directory.js',
   './js/pwa-install.js',
+  './js/menus.js',
+  './js/loan-type.js',
   './js/app.js',
-  './xlsx.mini.min.js'
+  './js/ux-features.js',
+  './exceljs.min.js'
 ];
 
 // Install Event: Cache core files (best-effort - missing files won't break install)
@@ -73,6 +94,18 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// v2.10.7: bound the navigation fetch — on a dead network fetch()
+// can hang 30s+ before rejecting, so the PWA splash (shown until first
+// paint) never clears. A 2.5s timeout aborts the fetch and the caller
+// falls back to the cached shell exactly like on a fetch failure.
+const NAVIGATION_FETCH_TIMEOUT_MS = 2500;
+function fetchWithTimeout(request, ms) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return fetch(request, { signal: controller.signal })
+    .finally(() => clearTimeout(timer));
+}
+
 // Fetch Event: Local-Only Enforcement + Cache-First for performance
 self.addEventListener('fetch', (event) => {
   // 1. Ignore non-GET requests (POST, etc.) to prevent cache poisoning
@@ -94,7 +127,36 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Cache-First for same-origin (snappy after install)
+  // 4. Navigations (and index.html) are network-first: the app shell
+  // is the one file whose freshness must never depend on a version
+  // string being bumped. If the network is unreachable, fall back to
+  // the cached shell. All other versioned assets stay cache-first
+  // v2.10.7: the fetch below is raced against a 2.5s timeout (see
+  // fetchWithTimeout) — a timeout falls back to the cached shell
+  // exactly like a fetch failure. Network-first is kept.
+  // (their cache name changes per release, so they cannot go stale).
+  // v2.9.20 (#35)
+  const isNavigation = event.request.mode === 'navigate'
+    || event.request.url.endsWith('/index.html')
+    || new URL(event.request.url).pathname === '/'
+    || new URL(event.request.url).pathname.endsWith('/index.html');
+  if (isNavigation) {
+    event.respondWith(
+      fetchWithTimeout(event.request, NAVIGATION_FETCH_TIMEOUT_MS)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy))
+              .catch(() => {}); // cache failure must not break the response
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // 5. Cache-First for same-origin assets (snappy after install)
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       if (cachedResponse) {
@@ -109,9 +171,8 @@ self.addEventListener('fetch', (event) => {
           }
 
           const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache))
+            .catch(() => {}); // cache failure must not break the response
 
           return networkResponse;
         })

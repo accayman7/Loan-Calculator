@@ -1,7 +1,7 @@
 # Loan Calculator — Compliance Statement
 
-**Version:** 2.5.6  
-**Document Date:** 2026-09-24  
+**Version:** 2.10.7  
+**Document Date:** 2026-12-04  
 **Application Type:** Progressive Web Application (PWA)
 
 ---
@@ -107,12 +107,12 @@ The calculator distinguishes between **Unsecured** and **Secured** loan products
 ### 5.4 Self-Sufficient Multi-CD₁ TD Solver
 The Self-Sufficient calculator provides a transparent **CD-Backed Self-Funding Strategy** analysis:
 - **Multi-CD₁ Cash Flow Engine:** Evaluates multiple existing CD₁s, each with its own principal, rate, and next interest date.
-- **Solver Transparency:** Uses an iterative search algorithm (`solveTdLoan`) to solve for the maximum gross loan where combined CD interest covers every installment.
+- **Solver Transparency:** Uses an iterative search algorithm (`solveTdLoan`) to solve for the maximum gross loan where combined CD interest covers every installment. The search is bounded: the td2 scan is capped at `MAX_TD2_ITERATIONS = 120000` (v2.9.49, F20) — a safety bound, not a speedup; the absolute max for validated inputs is 100,000 iterations.
 - **Upfront Fee & Buffer Deductions:** Net loan is floored to the nearest 1,000 EGP after accounting for admin fees and broken-period first installment interest shortfall buffers.
 - **Comparison Metrics:** Effective Earning Rate and Net Benefit are explicitly calculated and contrasted with the simple non-leveraged alternative.
 
 ### 5.5 Calculation Fingerprint
-Each calculation generates a unique, deterministic **Calculation ID** (e.g., `v2.0-8XK29A`) based on:
+Each calculation generates a unique, deterministic **Calculation ID** (e.g., `v2.9-8XK29A`) based on:
 - **Inputs**: Loan Amount, Rate, Period, Start Date, Collaterals, Frequency
 - **App Version**: Ensures recalculations on updated versions generate new IDs
 
@@ -142,7 +142,7 @@ This application is designed to satisfy common compliance requirements:
 | Network logging | ✅ None (no network calls) |
 | Calculation Transparency | ✅ Explicit assumptions & tooltips |
 | Regulatory Safeguards | ✅ 90% LTV & +2% rate spread warnings |
-| Automated Test Suite | ✅ 139 / 139 passing unit test assertions |
+| Automated Test Suite | ✅ 406 / 406 passing unit test assertions (js/logic.test.js, run in Node) |
 
 ---
 

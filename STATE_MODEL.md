@@ -2,8 +2,8 @@
 
 This document describes the application state flow and data architecture for the Loan Calculator PWA.
 
-**Version:** 2.5.6  
-**Last Updated:** 2026-09-24
+**Version:** 2.10.7  
+**Last Updated:** 2026-12-04
 
 ---
 
@@ -24,9 +24,12 @@ stateDiagram-v2
     VALIDATING --> INPUT: Invalid input / warning shown
     VALIDATING --> VALID: All required active inputs filled
     
-    VALID --> CALCULATED: Auto-calculate or Calculate clicked
+    VALID --> CALCULATED: Calculate clicked (or Enter). There is NO
+    auto-calculate — results change only on Calculate/Enter (v2.9.9).
     
-    CALCULATED --> INPUT: User modifies any input
+    CALCULATED --> STALE: User modifies any input (typing dims the
+    summary quietly; the banner appears only on commit/change or a
+    target switch). STALE --> CALCULATED: Calculate clicked again.
     CALCULATED --> EXPORTED: Export action (PDF/Excel)
     CALCULATED --> SAVED: Save to history
     
@@ -41,6 +44,28 @@ stateDiagram-v2
     end note
 ```
 
+**F3 — staleness gating, warn-only (v2.9.52, user-decided 2026-12-04):** `AppState.isStale`
+is written by `markResultStale()` / `clearResultStale()` (app.js) and now HAS
+readers. The visible staleness cue (summary dimming + the banner on
+commit/change or a target switch, since v2.9.9) is unchanged; on top of it,
+a stale result is now warned about, never blocked: (1) any export/copy/print
+shows an amber warning toast instead of the success toast (new
+`staleExportWarning` key, new `.toast-warning` class); (2) the exported file
+itself carries a stale marker (`.xlsx` marker row at the end, print note at
+the top, marker line in copied summary / SS offer text); (3) the SS offer
+copy/print warn through the same flag, read via
+`window.LoanCalcApp.getState()`. Export always proceeds — warn-only by the
+user's decision ("تحذير بس"). **SS-stale (v2.9.53, user-approved 2026-12-04):** the old limit is closed — a second flag `AppState.ssStale` covers the SS inputs, set by `markSsResultStale()` from SS input listeners that do not recalculate live (CD amount/redemption/rate, TD2 rate, SS loan rate/period/fees/stamp, booking + CD2 dates, add/remove CD) and cleared on SS recalculation / reset; the SS results dim and an SS banner (same `staleResult` text) appears, and the SS offer copy/print warn when EITHER flag is stale (same `staleExportWarning` marker). The loan flag covers the LOAN inputs only; the SS flag covers the SS inputs. No new translation keys (parity stays 419/419).
+
+**Excel export (v2.10.0, user-decided 2026-12-04 "معادلات + ExcelJS"):** the export is a live formula-driven sheet built by `buildLoanWorkbook` (export.js) with ExcelJS 4.4.0 vendored at the repo root and lazy-loaded by `loadExcelJS` (cached promise, same pattern as the old loader); SheetJS CE is gone (it silently dropped ALL cell styles on write). Every schedule money cell is a formula with the app's exact value as the cached result: installment `ROUND(PMT(rate*freq/12, N, -P),2)`, interest `ROUND(opening*R*freq/12,2)` (row 1 advanced: `ROUND(P*R*stubDays/360,2)` with stubDays from an exact `days360()` replica in helper cells — DAYS360 was rejected: HyperFormula and the app disagree on Feb-end starts, LibreOffice agrees with the app), principal `MIN(M-interest, opening)` (last row = opening, reproducing the final-installment adjustment), dates `EDATE` (row 1: `IF(advanced, m1, IF(freq=3, 5th-of-4th-month, EDATE(booking,1)))` — the quarterly branch is the §7.1 `getNextQuarterlyDate` rule, not the monthly `addMonthsClamped(booking,1)`). Summary totals are SUMs; final installment / end date are refs to the last row. Stamps stay the app's computed VALUES, not formulas (the quarterly highest-balance rule does not map cleanly to per-cell formulas). Known limit, noted in the sheet: changing N updates the installment but the row count is fixed — re-export for a different period. Scope is the LOAN data only (SS/ES/collaterals stay out). Styling is restrained brand indigo (schedule header bold white on #4f46e5), freeze panes below the schedule header, autoFilter, print setup (landscape, fit-to-width, repeating header, footer with version + date), RTL sheet view for AR. The F3 stale marker is now actually styled (bold on amber) since ExcelJS writes styles. v2.10.1 (user's review finding — the inputs block duplicated amount/rate/period/booking-date as =refs): the summary rows ARE the formula inputs now — schedule formulas reference the summary cells; the parameters block holds only what is not in the summary (frequency, first-installment date, advanced flag, stub-days helper, stamp/admin rates); version + calculation date moved from the inputs block to a footer row at the bottom of the sheet. The admin-fees summary label now carries the rate ("Admin Fees (3%)") with an amount value — the old bare "(%)" label was a bug. Formula semantics are unchanged; goldens recaptured (fresh 264 cells, stale 271). Verified on the produced FILE: HyperFormula evaluation of every formula vs the app's values (0 diffs) + a LibreOffice no-cache cross-check (0 diffs); the real bank case verifies 66/66 rows to the piaster. v2.10.2 (user's review finding — "ايه خيارات متقدمة true دي"): the parameters block moved to HIDDEN rows at the bottom (after the footer) and the schedule title row is gone — the visible sheet is summary + schedule only; the schedule header follows the summary immediately; the F3 stale marker still goes last, after the hidden parameters. Goldens recaptured (fresh 257 cells, stale 264).
+
+**Print (v2.9.58, user-approved 2026-12-04):** the Print button clones summary + schedule into an iframe with its own printStyles; the schedule page break is CONDITIONAL — `applyConditionalScheduleBreak` (export.js, exposed on `window`) measures the print document against one A4 page (1,047px) and drops the `break-before: page` on `#print-schedule-title` only when summary + schedule fit on one page, so short loans print on one page while long schedules keep page 1 summary-only (the user often prints the summary alone). The grey canvas was the app CSS (`html` background #f9fafb, print only reset `body`); both print paths now force `html` white. Ctrl+P (`@media print` in app.css) hides the nav, `#visuals-section` (chart + export buttons), `#copy-summary-btn`, `#close-schedule-btn`, and the toast (`#message-box` — the old `#toast` selector matched nothing), and forces light ink for the summary + schedule. Money numbers + their headers align RIGHT in both languages, on screen and in both print paths (v2.9.59): the old rule was `text-align: end`, which flips with direction and left-aligned the numbers in Arabic, so decimal points did not line up and headers sat apart from their columns (measured on the v2.9.58 AR print); numbers are LTR strings whose decimal edge is their right side, so the alignment is absolute (`right`), not directional (`end`). The No. column stays centred; the date column stays right (its `td` is `dir="ltr"`). Screen fix lives in app.css, not in the Tailwind classes: the `html[dir]` rules for `#schedule-container` (in `@layer app`) override the `text-right` utilities, so changing the classes alone moved nothing on screen — the real-Chrome probe caught this (in AR every th computed `left`, including the No. th, before the app.css fix). v2.9.60: the final-installment note is screen-only — removed from both print paths (marginal info for the user, not the client); on screen it is one inline sentence (label + value in the same line) instead of a split label/value row, because it is a note, not a summary item, and the split row broke the stacked label-above-value rule. Ctrl/Cmd+P now runs the exact Print-button flow (the iframe clone) via a keydown interceptor in export.js, so both entry points produce one identical document; the @media print block stays as the fallback for menu-initiated prints, which cannot be intercepted. The native fallback now also shows the schedule when it is closed on screen (`#schedule-container { display: block; opacity: 1 }` in the print block — the Print button already forced the clone visible, but the native path only removed max-height/overflow, so it printed no schedule at all). v2.10.1 (user's review finding — the AR advanced 66-row case spilled the summary to p.2 and showed a giant info icon): printStyles now compacts the summary (tighter paddings/gaps, smaller hero) and pins the summary text sizes, so the print does not depend on Tailwind; the assumptions-panel header SVG is pinned to 14px in printStyles — it lost its Tailwind size in the print iframe and rendered at the SVG default (~300px, proven 718px by a no-Tailwind probe). The 12-row case stays 2 pages (conditional break unchanged). The final-installment info icon was removed from the on-screen sentence (label + ": " + value only) — its tooltip duplicated the rounding note below it; the icon orphaned `finalInstExplain` + `finalInstInfoLabel`, so parity is 426/426. The `thead` #f3f4f6 band and the assumptions #f9fafb box are intentional and stay. v2.10.2 (user's review finding — the print summary showed every item on its own full-width line): printStyles now pins the summary grid explicitly (display/columns/gap + children + divider span + hero centering + assumptions grid), because the linked stylesheets do not participate in the real print layout (proven by a stripped-links probe). v2.10.3 (user's review finding — the summary was still tall and the assumptions still printed on p.2 even with ~40% of p.1 empty): the cause was the missing preflight in the print iframe — every <p>/<h3> in the summary got ~1em default margins (~261px) — plus the panel's unpinned mt-4; printStyles now resets those margins to 0 and shrinks the vertical spacing (hero, grid gaps, divider, section + panel padding), and the panel's page-break-inside: avoid is kept as protection now that the heights fit (probe: stripped-links model p.1 ends 538.4pt with the assumptions on it, all three cases, ~120pt of headroom); the 12-row case stays 2 pages.
+**Back-to-top + PWA update detection (v2.10.3, user-approved 2026-12-04):** the v2.9.31 back-to-top rule that hid the pill while the summary card was in view is dropped — it confused users — so the pill now shows whenever scrolled down on a phone (scrollY > 600, width < 1024), fades to 40% opacity after 2.5s without scroll/touch/pointer input (`.is-idle` class, opacity only — it stays tappable), and the main content gets 13rem bottom padding on phones so the last schedule row can scroll clear of the fixed pill (the old pb-24 only cleared the bottom bar); the bottom-bar "Details" button is untouched. PWA update detection: `initPWA` (ui.js) keeps the SW registration (`swRegistration`, exposed as `window.AppUpdate`) and now calls `registration.update()` every 60 minutes and whenever the tab comes back to the foreground (`visibilitychange`) — both silent, the existing `updatefound` listener shows the update banner when a new worker is found; the About modal's Check for Updates button runs the same check (`AppUpdate.check`) and reports honestly in a `#update-status` line (checking / latest version / new version available / check unavailable), reusing the `updateCheck`/`updateOffline`/`updateFail` keys and adding `updateAvailable`/`updateLatest`/`updateUnavailable` (parity 429/429); the old `checkUpdates` flow (unregister the worker + wipe the caches + reload) is deleted. file:// (unzipped file) has no service worker at all, so no update detection is possible there — that path is out of scope. v2.10.4 (user's v2.10.3 review finding): the 13rem phone bottom padding on <main> added in v2.10.3 is removed — it pushed the schedule up and added dead scroll space, and the pill already fades to 40% when idle so overlap at max scroll is acceptable; the Tailwind pb-24 on <main> still clears the bottom bar. Print was confirmed fixed by the user and is untouched.
+
+**SEO (v2.10.5, before the GitHub publish):** the page head is now bilingual — <title> "Loan Calculator — حاسبة القروض" and a bilingual description meta (the old description was EN-only) — plus Open Graph tags (og:title / og:description / og:type=website / og:url / og:image to the absolute icon-192.png URL), a canonical link, and a JSON-LD WebApplication block (FinanceApplication, offers price 0, operatingSystem Any, inLanguage en+ar), all pointing at the verified live URL https://accayman7.github.io/Loan-Calculator/ (which still serves v2.6.9 until this version is published). robots.txt (allow all + Sitemap line) and sitemap.xml (single URL, lastmod 2026-12-05) sit at the repo root; .nojekyll stays so Pages serves them as-is. The theme-color meta is intentionally left dynamic (it follows the light/dark background). No visible UI strings were added and no new translation keys (parity 429/429); no app logic changed.
+**App icon (v2.10.6, before the GitHub publish, user’s review finding):** the calculator glyph is bigger inside the indigo tile — the white body grows from 58.6% to 68.9% of the tile (192: 58.3% → 68.8%; maskable: 46.9% → 54.9%, farthest white pixel at radius 184.6px, inside the 204.8px maskable safe zone) — and the small notch at the bottom of the white body in icon.png 512 (an indigo bite x~162..349, y 400..405) is removed. The icons are rebuilt deterministically with PIL from the measured geometry (indigo #4F46E5 tile, white body, green #16A34A display with the extracted % glyph kept in its original relative position — low in the display, centre y=203.5 in the 512 layout — six #C7D2FE buttons), drawn at 4x supersample; the % and the green are unchanged (green is the money signal, the icon’s pop). icon.ico is rebuilt with a real 256×256 PNG (the old file’s ICO header said 256 but embedded the 512 PNG). Manifest wiring unchanged; no app code changed.
+**Offline fix (v2.10.7, before the GitHub publish, user’s report):** with the net off the app hung at the splash screen (tried several times), and turning the net off while the app was open showed the "غير متصل" badge while truncating the app name to "حاسبة القروض...". Cause of the hang: there is no splash element in the app — the splash is the browser/OS PWA splash shown until first paint — and the app JS makes zero network fetches; the only network touch on startup was the sw.js network-first navigation with NO timeout, so offline fetch() hung on the dead network (30s+) and no first paint happened. Fix: the navigation fetch is raced against a 2.5s timeout (AbortController in fetchWithTimeout) and falls back to the cached shell exactly like a fetch failure; network-first freshness is kept, not cache-first. Cause of the truncation: #offline-badge was a flex child of the header’s left group next to the truncating title span, taking ~70px when shown. Fix: the badge is a fixed pill below the nav (inline-style positioning — tailwind.css is a static build and .left-3 does not exist in it), so it can never affect the title width; text, colours and show/hide behaviour (ui.js toggles hidden/flex) are unchanged. Proven by a real-Chrome offline probe with a stall server (probe_v2107_offline.js): offline reload paints in 3.7s and Calculate works from cache (old code never committed in 20s); badge shows fixed at 412px and 1280px with the title full (scrollWidth == clientWidth), and hides again when back online.
+
 ---
 
 ## 2. State Descriptions
@@ -51,8 +76,9 @@ stateDiagram-v2
 | **TUTORIAL** | First-time user sees guide tooltip | Tutorial tooltip visible pointing to calculation target, dismisses on click/auto |
 | **IDLE** | Initial state, app ready | All active fields empty, placeholders shown, export disabled |
 | **INPUT** | User is entering or editing values | Target field highlighted, real-time validation & warnings evaluated |
-| **VALID** | Required active fields have valid values | Calculation triggers automatically or calculate button is enabled |
+| **VALID** | Required active fields have valid values | Calculate button enabled; nothing recalculates until Calculate/Enter (v2.9.9) |
 | **CALCULATED** | Calculation complete, results displayed | Summary visible, chart drawn, full amortization schedule rendered |
+| **STALE** | Inputs changed after a calculation; the shown result belongs to the old inputs | Summary dims; banner appears on commit/change or a target switch; export/copy/print warn (amber toast + stale marker in the file); Calculate re-runs (see the F3 note under §1); SS results dim + SS banner on SS-input edits, SS offer copy/print warn (v2.9.53) |
 | **EXPORTED** | User exported calculation results | PDF/Excel generated locally, returns to `CALCULATED` |
 | **SAVED** | Calculation saved to history | Toast notification shown, record saved to `localStorage` |
 
@@ -93,6 +119,15 @@ stateDiagram-v2
 | **Max Loan Limit** | Standard credit limits | Dynamic 90% LTV of Total Collateral |
 | **Min Rate Rule** | Standard bank rate | Must be $\ge$ Highest Collateral Rate $+ 2.0\%$ |
 | **Visual Warnings** | Standard range errors | LTV Exceeded warning & Low Rate warning |
+
+**Frequency conversion (F5, v2.9.49):** monthly→quarterly stores the exact
+months in the frequency machine's saved state, and quarterly→monthly
+restores them even when the quarters were edited meanwhile (10 months →
+3 quarters, edited to 4, comes back as 10 — it used to come back as 12).
+The unedited round-trip already restored the exact months and is
+unchanged. Trade-off: an explicit quarterly edit is honoured while in
+quarterly mode but does not survive the switch back to monthly (the saved
+months win).
 
 ---
 
@@ -137,13 +172,14 @@ The calculator uses an **Active-Field Target Selection** model:
                          ┌──────────┴──────────┐
                          │   Select ONE field  │
                          │    to CALCULATE     │
-                         │   (radio button)    │
+                         │ (Solve-for pills,   │
+                         │  one grouped control)│
                          └─────────────────────┘
 ```
 
-- **Target Field**: The selected radio button designates the target variable (`AppState.activeKey`).
+- **Target Field**: The selected pill designates the target variable (`AppState.activeKey`), set only through `setActiveKey()` (v2.9.19, F4). The pill group is the single control for this choice (v2.9.9). Since v2.9.50 (Phase 8) `setActiveKey()` is the ONLY writer of the solve-for radios — period-equalize, reset and history-restore also route through it, and `updateInputState()` no longer writes `.checked` as a "render sync".
 - **Target Styling**: Target input container becomes readonly, highlighted with an indigo active-target focus ring.
-- **Auto-Calculation Trigger**: Fires reliably whenever the other 3 active fields are filled with valid numeric values.
+- **Calculation Trigger**: Calculate clicked (or Enter) only. Switching the target never recalculates — the shown result belongs to the old target, so it is marked stale (v2.9.9, v2.9.11).
 
 ---
 
@@ -181,6 +217,13 @@ stateDiagram-v2
   1. **Card 1 (Existing CD₁s):** Multi-CD₁ dynamic table with add/delete animations.
   2. **Card 2 (New CD₂):** Certificate rate and first interest date picker.
   3. **Card 3 (Loan Terms):** Booking date, loan rate, loan period, admin fees, and stamp rate.
+- **F20 — TD solver loop cap (v2.9.49):** the td2 scan in `solveTdLoan` is
+  capped at `MAX_TD2_ITERATIONS = 120000` (top-level const in
+  `js/logic.js`). This is a safety bound, not a speedup: the scan runs at
+  most `capTd2 / 1000` iterations and `capTd2 ≤ 100M × feeFactor`, so the
+  absolute max for validated inputs is 100,000 iterations — the measured
+  worst case (82,349 iterations at TD1=5B, ~1.9s) is unchanged by the cap.
+- **F14 — advanced-only by design:** the Self-Sufficient panel only runs in advanced mode (the solver needs the advanced date/stamp inputs); this is a deliberate product rule, not a missing feature. Recorded during the #8 structural refactor (v2.9.38 inventory).
 
 ---
 
@@ -212,6 +255,22 @@ stateDiagram-v2
 | **Rounding Policy** | Exact 2 decimal places (piastres) | Per-installment rounding with zero rounding drift |
 | **Currency Handling** | Integer piastres internal conversion | Prevents IEEE 754 floating-point arithmetic errors |
 
+**Two different first-installment rules — DO NOT MERGE (§7.1 trap):**
+(1) the *field-default* rule — 5th of the 2nd month after booking
+(monthly) / 5th of the 4th month (quarterly) — implemented by
+`getFirstInstallmentDate` and used to pre-fill the first-installment
+date field; (2) the *schedule* rule — non-advanced `appCalculate` starts
+the schedule one month after the booking date on the same day-of-month
+(`addMonthsClamped(bookingDate, 1)`; 15 Jan → 15 Feb). They serve
+different purposes and must stay separate.
+
+**Date-field validity (F6, v2.9.50):** the old `input._dateValid` DOM
+expando is gone. Validity now lives in `AppState.dateValid`, a map keyed
+by input id, written by `js/dateinput.js` through
+`LoanCalcApp.setDateValid(id, valid)` and read by `app.js` at the
+calculate guard (`AppState.dateValid[firstDisplay.id] === false` blocks
+the calculation with the first-installment error toast).
+
 ---
 
 ## 9. Local Storage Schema
@@ -227,16 +286,66 @@ stateDiagram-v2
 
 ## 10. Automated Test Suite State
 
-The calculation engine is verified by a 100% offline unit test suite in `js/logic.test.js`:
+The money math is verified by `js/logic.test.js`: **406 assertions,
+100% passing**. The UI is covered by the jsdom suites in
+`~/workspace/.uitest/` (`run_tests.js` for the logic suite, `smoke.js`,
+`solvefor_test.js`, `v2910_test.js` … `v2950_test.js`), run against the
+served app. Every release is re-verified from the packaged zip before
+delivery (logic 406/406, all UI suites 0 FAILs).
 
-| Test Suite | Assertions | Focus Areas |
-|------------|------------|-------------|
-| **Utilities & Rounding** | 21 | `round2`, `toPiastres`, `toCurrency`, `toNum` |
-| **Dates & Day Count** | 13 | `days360`, `getQuarterKey`, calendar boundaries |
-| **Core Loan Calculations** | 25 | Installments, Loan Amount, Period, Rate, Invalid cases |
-| **Amortization Schedules** | 18 | Monthly schedules, advanced dates, quarterly stamp |
-| **Early Settlement** | 18 | Settlement balances, penalty fees, accrued interest, date period validation |
-| **Self-Sufficient TD Solver** | 20 | Single & Multi-CD₁ solving, limits, reinvestment |
-| **Monthly Backward-Compat** | 12 | Regression verification for existing standard loans |
-| **Quarterly Schedules & Solving** | 23 | Quarterly steps, broken quarters, 30/360 amortization, quarterly rate solving |
-| **Total Automated Assertions** | **303** (logic) + **55** (UI) | **100% Passing (0 Failures)** |
+---
+
+## 11. Module Structure & Cross-File Seams (after the #8 refactor)
+
+All scripts are classic scripts in explicit `defer` order (no ES modules
+— `file://` CORS blocks them). The #8 structural refactor (v2.9.38–
+v2.9.50) split the monolith into one file per responsibility, with one
+canonical `window.*` exposure block per file (the seam contract lives in
+`~/workspace/.uitest/structural-8-seam.md`: 91 sites, 90 unique names,
+duplicates exactly `['t']`).
+
+**Files split out of `js/app.js` / the other monoliths:**
+
+| File | Split from | Holds |
+|------|-----------|-------|
+| `js/menus.js` (v2.9.42) | app.js | Theme & language menus |
+| `js/loan-type.js` (v2.9.45) | app.js | Loan-type / frequency machine (`setLoanType`, `setFrequency`) |
+| `js/datepicker-desktop.js` (v2.9.46) | datepicker.js | Desktop calendar shell |
+| `js/ss-offer.js` (v2.9.47) | selfsufficient.js | SS client offer copy / HTML / print |
+| `js/iscore-data.js` (v2.9.48) | iscore-directory.js | The 1,081 i-Score records (`const IScoreRecords` + `window.IScoreRecords`) |
+
+**Seams (each is the only way the named module reaches the named state):**
+`window.LoanCalcApp` (app.js end block — `getState` / `setLang` /
+`updateThemeMenuState` / `updateLangMenuState`, + the Phase 3b accessors
+`getFormInputs` / `getDateInputs` / `getCoreKeys` / `validateInput` /
+`coreInputsFilled` / `appCalculate` / `updateSummaryHero`, + the Phase 8
+date-validity accessors `setDateValid` / `getDateValid`),
+`window.MenuManager` (menus.js), `window.LoanTypeManager` (loan-type.js),
+`window.DatePickerDesktopContext` + `window.DatePickerDesktop`
+(datepicker.js / datepicker-desktop.js),
+`window.SelfSufficientOfferContext` (selfsufficient.js / ss-offer.js),
+`window.openDatePickerFor` (datepicker.js, v2.9.50 — the shared helper
+all 7 date-picker call sites go through), `toggleModal(modal, forceOpen,
+options)` with `options.backdropClose` (modals.js, v2.9.50 — one shared
+backdrop handler; the guide modal keeps its own handler because
+`dismissWhatsNew()` also runs a scroll fail-safe and the first-time
+tutorial).
+
+**i-Score single source of truth (v2.9.48):** `js/iscore-data.js` is the
+only copy of the records. The standalone file
+`~/workspace/user/files/iscore_codes_directory.html` is GENERATED from it
+by `~/workspace/build_iscore_directory.py` — never hand-edited. The sync
+is enforced by `~/workspace/.uitest/iscore_sync_check.py` (1,081 records
+in both, 0 diffs), run in the verify script every release. v2.10.1 (user's review finding): the search highlight wraps the WHOLE WORD containing the match in both branches (Latin + Arabic) of `hl()` (iscore-directory.js) — the old matched-substring mark plus the mark's padding split words ("BANQUE" showed as "BANQU E", "بنك" as "بن ك"; the element boundary also breaks Arabic letter joining). The standalone file has no highlight and is untouched.
+
+**Result shape — F2, Phase 7b (v2.9.51):** `AppState.schedule` is a result
+object `{rows, freq, principal, periodMonths, generatedAt, version}`,
+built by `createScheduleResult(rows, meta)` (app.js, just above the
+`AppState` literal). `rows` is byte-identical to the old bare array of
+per-installment rows; every reader goes through `.rows` (no compatibility
+shim). `freq` is 1 or 3, `principal` is P, `periodMonths` is `N * freq`,
+`generatedAt` is an ISO timestamp string (null when empty), `version` is
+`APP_VERSION`. The empty state is `createScheduleResult([])` (all metadata
+null except `version`). The metadata lets a reader prove the schedule
+belongs to the current inputs — the data-level basis for the F3 staleness
+work (v2.9.52, warn-only, decided 2026-12-04).
