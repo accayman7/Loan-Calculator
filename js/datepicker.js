@@ -85,7 +85,7 @@
     // ═══════════════════════════════════════════════════════════════════════════
 
     function getMonthNames(lang) {
-        if (typeof txt !== 'undefined' && txt[lang]?.monthNames) {
+        if (txt[lang]?.monthNames) {
             return txt[lang].monthNames;
         }
         return lang === 'ar'
@@ -94,40 +94,20 @@
     }
 
     function getDayNamesShort(lang) {
-        if (typeof txt !== 'undefined' && txt[lang]?.dayNamesShort) {
+        if (txt[lang]?.dayNamesShort) {
             return txt[lang].dayNamesShort;
         }
         return lang === 'ar'
-            ? ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+            ? ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
             : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     }
 
     function getTranslation(key) {
-        if (typeof t === 'function') {
-            return t(currentLang, key);
-        }
-        const fallbacks = {
-            confirmDate: currentLang === 'ar' ? 'تأكيد' : 'Confirm',
-            cancelDate: currentLang === 'ar' ? 'إلغاء' : 'Cancel',
-            todayDate: currentLang === 'ar' ? 'اليوم' : 'Today',
-            lblYear: currentLang === 'ar' ? 'السنة' : 'Year',
-            lblMonth: currentLang === 'ar' ? 'الشهر' : 'Month',
-            lblDay: currentLang === 'ar' ? 'اليوم' : 'Day',
-            lblDayOfWeek: currentLang === 'ar' ? 'اليوم في الأسبوع' : 'Day of Date',
-            selectDate: currentLang === 'ar' ? 'اختر التاريخ' : 'Select date',
-            clearDate: currentLang === 'ar' ? 'مسح' : 'Clear',
-            prevMonth: currentLang === 'ar' ? 'الشهر السابق' : 'Previous month',
-            nextMonth: currentLang === 'ar' ? 'الشهر التالي' : 'Next month',
-            switchToWheel: currentLang === 'ar' ? 'اختر الشهر والسنة' : 'Choose month and year',
-            switchToCalendar: currentLang === 'ar' ? 'عرض التقويم' : 'Show calendar',
-            invalidDateHint: currentLang === 'ar' ? 'تاريخ غير صحيح. استخدم يوم/شهر/سنة.' : 'Invalid date. Use DD/MM/YYYY.',
-            dateRangeHint: currentLang === 'ar' ? 'التاريخ يجب أن يكون بين {min} و {max}.' : 'Date must be between {min} and {max}.'
-        };
-        return fallbacks[key] || key;
+        return t(currentLang, key);
     }
 
     function getDayNamesFull(lang) {
-        if (typeof txt !== 'undefined' && txt[lang]?.dayNamesFull) {
+        if (txt[lang]?.dayNamesFull) {
             return txt[lang].dayNamesFull;
         }
         return lang === 'ar'
@@ -139,58 +119,21 @@
     // SHARED UTILITIES (used by both desktop and mobile renderers)
     // ═══════════════════════════════════════════════════════════════════════════
 
-    function formatDDMMYYYY(date) {
-        const d = String(date.getDate()).padStart(2, '0');
-        const m = String(date.getMonth() + 1).padStart(2, '0');
-        const y = date.getFullYear();
-        return `${d}/${m}/${y}`;
-    }
 
-    function parseDDMMYYYYStrict(str) {
-        if (!str || typeof str !== 'string') return null;
-        // Strip LRM marks (\u200E) used by initDateInput for RTL rendering.
-        // Without this, parseInt("\u200E20", 10) returns NaN and valid dates fail.
-        const clean = str.replace(/\u200E/g, '');
-        const parts = clean.split('/');
-        if (parts.length !== 3) return null;
-        const d = Number.parseInt(parts[0], 10);
-        const m = Number.parseInt(parts[1], 10) - 1;
-        const y = Number.parseInt(parts[2], 10);
-        if (Number.isNaN(d) || Number.isNaN(m) || Number.isNaN(y)) return null;
-        if (y < 1000 || y > 9999) return null;
-        const date = new Date(y, m, d);
-        // Validate no rollover
-        if (date.getFullYear() !== y || date.getMonth() !== m || date.getDate() !== d) return null;
-        return date;
-    }
+
+
 
     function isPointerFine() {
         return matchMedia('(pointer: fine)').matches &&
             !matchMedia('(pointer: coarse)').matches;
     }
 
-    function getFirstDayOfWeek(lang) {
-        // Always start with Sunday (0) for consistent UX
+    function getFirstDayOfWeek() {
+        // Always start with Sunday (0) for consistent UX (correct for
+        // Egypt); the parameter was ignored, so it is dropped.
         return 0;
     }
 
-    // #3 & #4: Normalize date constraint to midnight, support Date or DD/MM/YYYY string
-    function normalizeConstraint(value) {
-        if (!value) return null;
-        let date;
-        if (value instanceof Date) {
-            // Clone to avoid mutating caller's object
-            date = new Date(value.getTime());
-        } else if (typeof value === 'string') {
-            date = parseDDMMYYYYStrict(value);
-            if (!date) return null;
-        } else {
-            return null;
-        }
-        // Normalize to local midnight
-        date.setHours(0, 0, 0, 0);
-        return date;
-    }
 
     // ═══════════════════════════════════════════════════════════════════════════
     // DATE UTILITIES
@@ -206,16 +149,6 @@
         return getDayNamesShort(currentLang)[dayIndex];
     }
 
-    // #2: Strict date validation - delegates to shared dateIsValidZeroBased
-    function isValidDate(year, month, day) {
-        if (typeof dateIsValidZeroBased === 'function') {
-            return dateIsValidZeroBased(year, month, day);
-        }
-        const date = new Date(year, month, day);
-        return date.getFullYear() === year &&
-            date.getMonth() === month &&
-            date.getDate() === day;
-    }
 
     // #3: Check if a date is within min/max bounds
     function isDateInRange(year, month, day) {
@@ -342,7 +275,7 @@
         document.getElementById('date-picker-cancel').addEventListener('click', () => closePicker(false));
         document.getElementById('date-picker-confirm').addEventListener('click', () => closePicker(true));
         document.getElementById('date-picker-today').addEventListener('click', () => {
-            if (typeof haptic !== 'undefined') haptic('medium');
+            haptic('medium');
             selectToday();
         });
 
@@ -353,6 +286,25 @@
         setupSwipeToClose(modal);
 
         return backdrop;
+    }
+
+    // Shared Tab focus-trap: cycles focus within `container` between its
+    // first and last focusable elements. The mobile sheet and the desktop
+    // calendar each had their own copy (different selectors/filters).
+    function trapTabKey(e, container, focusableSelector, isVisible) {
+        const focusables = Array.from(container.querySelectorAll(focusableSelector))
+            .filter(isVisible);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+
+        if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+        }
     }
 
     // #4: Modal keyboard handler (Escape, Tab trap)
@@ -367,19 +319,8 @@
         // Focus trap: Tab cycles within modal
         if (e.key === 'Tab') {
             const modal = document.getElementById('date-picker-modal');
-            const focusables = Array.from(modal.querySelectorAll('button, [tabindex="0"]'))
-                .filter(el => !el.disabled && !el.closest('[hidden]'));
-            if (focusables.length === 0) return;
-            const first = focusables[0];
-            const last = focusables[focusables.length - 1];
-
-            if (e.shiftKey && document.activeElement === first) {
-                e.preventDefault();
-                last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
-                e.preventDefault();
-                first.focus();
-            }
+            trapTabKey(e, modal, 'button, [tabindex="0"]',
+                el => !el.disabled && !el.closest('[hidden]'));
         }
     }
 
@@ -387,6 +328,19 @@
         let swipeStartY = 0;
         let swipeCurrentY = 0;
         let isSwipeDragging = false;
+        // F15 (audit §5): a boolean tracks whether a swipe is in progress.
+        // The old `swipeStartY === 0` sentinel mistook a touch legitimately
+        // starting at y=0 for "not tracking".
+        let isTracking = false;
+
+        const resetSwipe = () => {
+            swipeStartY = 0;
+            swipeCurrentY = 0;
+            isSwipeDragging = false;
+            isTracking = false;
+            modal.style.transition = '';
+            modal.style.transform = '';
+        };
 
         modal.addEventListener('touchstart', (e) => {
             if (window.innerWidth >= 768) return;
@@ -396,13 +350,15 @@
             if (!header.contains(target) && !dragHandle?.contains(target)) return;
 
             swipeStartY = e.touches[0].clientY;
+            swipeCurrentY = swipeStartY;
             isSwipeDragging = false;
+            isTracking = true;
             modal.style.transition = 'none';
         }, { passive: true });
 
         modal.addEventListener('touchmove', (e) => {
             if (window.innerWidth >= 768) return;
-            if (swipeStartY === 0) return;
+            if (!isTracking) return;
 
             swipeCurrentY = e.touches[0].clientY;
             const diff = swipeCurrentY - swipeStartY;
@@ -414,12 +370,19 @@
             }
         }, { passive: false });
 
+        // F15 (audit §5): an interrupted touch (incoming call, alert,
+        // gesture takeover) must reset the swipe state instead of leaving
+        // a stale transform behind.
+        modal.addEventListener('touchcancel', () => {
+            if (window.innerWidth >= 768) return;
+            resetSwipe();
+        }, { passive: true });
+
         modal.addEventListener('touchend', () => {
             if (window.innerWidth >= 768) return;
+            if (!isTracking) return;
             if (!isSwipeDragging) {
-                modal.style.transition = '';
-                modal.style.transform = '';
-                swipeStartY = 0;
+                resetSwipe();
                 return;
             }
 
@@ -428,7 +391,7 @@
             if (diff > 100) {
                 modal.style.transition = 'transform 0.3s ease-out';
                 modal.style.transform = 'translateY(100%)';
-                if (typeof haptic !== 'undefined') haptic('light');
+                haptic('light');
                 setTimeout(() => {
                     closePicker(false, true);
                     modal.style.transform = '';
@@ -440,6 +403,7 @@
             }
 
             isSwipeDragging = false;
+            isTracking = false;
             swipeStartY = 0;
         });
     }
@@ -578,9 +542,7 @@
         let startY;
         let startScrollTop;
         let lastY;
-        let velocity = 0;
         let lastTime = 0;
-        let animationFrame;
 
         columnEl.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
@@ -590,7 +552,6 @@
             startY = e.clientY;
             lastY = startY;
             lastTime = Date.now();
-            velocity = 0;
             startScrollTop = columnEl.scrollTop;
 
             columnEl.setPointerCapture(e.pointerId);
@@ -598,7 +559,6 @@
             columnEl.focus();
 
             e.preventDefault();
-            cancelAnimationFrame(animationFrame);
         }, { signal });
 
         columnEl.addEventListener('pointermove', (e) => {
@@ -606,11 +566,6 @@
 
             const y = e.clientY;
             const now = Date.now();
-            const dt = now - lastTime;
-
-            if (dt > 0) {
-                velocity = (lastY - y) / dt;
-            }
 
             const walk = (y - startY) * 1.5;
             columnEl.scrollTop = startScrollTop - walk;
@@ -625,7 +580,6 @@
             isDragging = false;
             columnEl.releasePointerCapture(e.pointerId);
             columnEl.style.cursor = 'grab';
-            cancelAnimationFrame(animationFrame);
 
             // One controlled snap (no inertia - cleaner UX)
             endInteractionAndSnap();
@@ -710,7 +664,7 @@
 
             // Haptic feedback when passing through a new item
             if (clampedIndex !== lastHapticIndex) {
-                if (typeof haptic !== 'undefined') haptic('light');
+                haptic('light');
                 lastHapticIndex = clampedIndex;
 
                 // Update aria-selected
@@ -747,7 +701,7 @@
         for (let d = 1; d <= daysInMonth; d++) {
             const isDisabled = !isDateInRange(year, month, d);
             days.push({
-                label: String(d).padStart(2, '0'),
+                label: datePadSegment(String(d), 2),
                 value: d,
                 disabled: isDisabled
             });
@@ -827,23 +781,15 @@
     function updateTitle() {
         const titleEl = document.getElementById('date-picker-title');
         if (titleEl) {
-            const d = String(selectedDate.getDate()).padStart(2, '0');
-            const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
             const y = selectedDate.getFullYear();
             const dayName = getDayName(y, selectedDate.getMonth(), selectedDate.getDate());
-            titleEl.textContent = `${dayName}, ${d}/${m}/${y}`;
+            titleEl.textContent = `${dayName}, ${formatDisplayDate(selectedDate)}`;
         }
         updateMobileNavLabel();
     }
 
     function selectToday() {
-        let today = new Date();
-        // #3: Clamp to range if needed
-        today = clampDateToRange(today);
-        selectedDate = today;
-        mobileViewYear = selectedDate.getFullYear();
-        mobileViewMonth = selectedDate.getMonth();
-        mobileActiveCellDate = new Date(selectedDate);
+        GridController.goToToday();
 
         if (mobileView === 'wheel') {
             populateYearColumn();
@@ -861,9 +807,6 @@
     // ═══════════════════════════════════════════════════════════════════════════
 
     let mobileView = 'calendar';          // 'calendar' | 'wheel'
-    let mobileViewYear = 2026;            // year of the month shown in the grid
-    let mobileViewMonth = 0;              // month shown in the grid
-    let mobileActiveCellDate = null;      // keyboard/roving-focus cell
     let mobileCalAbort = null;            // AbortController for grid/nav listeners
 
     function isSameDay(a, b) {
@@ -873,26 +816,29 @@
             a.getDate() === b.getDate();
     }
 
+    // Thin shell entry: the controller owns the grid model; this only paints it.
     function renderMobileCalendar(direction = null) {
+        paintMobileCalendar(GridController.computeGrid(), direction);
+    }
+
+    function paintMobileCalendar(data, direction = null) {
         const gridEl = document.getElementById('mdp-grid');
         const weekdaysEl = document.getElementById('mdp-weekdays');
         if (!gridEl || !weekdaysEl) return;
 
         const monthNames = getMonthNames(currentLang);
         const dayNamesFull = getDayNamesFull(currentLang);
-        const dayNamesShort = getDayNamesShort(currentLang);
-        const firstDayOfWeek = getFirstDayOfWeek(currentLang);
 
         let weekdaysHTML = '';
         for (let i = 0; i < 7; i++) {
-            weekdaysHTML += `<div class="mdp-weekday" aria-hidden="true">${dayNamesShort[(firstDayOfWeek + i) % 7]}</div>`;
+            weekdaysHTML += `<div class="mdp-weekday" aria-hidden="true">${data.weekdayLabels[i]}</div>`;
         }
         weekdaysEl.innerHTML = weekdaysHTML;
 
-        const cells = buildCalendarGrid(mobileViewYear, mobileViewMonth, firstDayOfWeek);
+        const cells = data.cells;
 
         // Ensure exactly one cell is tabbable: the active one, else selected, else first enabled in-month day
-        let tabbableIndex = cells.findIndex(c => isSameDay(c.date, mobileActiveCellDate));
+        let tabbableIndex = cells.findIndex(c => isSameDay(c.date, data.activeDate));
         if (tabbableIndex === -1) tabbableIndex = cells.findIndex(c => c.isSelected);
         if (tabbableIndex === -1) tabbableIndex = cells.findIndex(c => c.isInMonth && !c.isDisabled);
 
@@ -905,7 +851,7 @@
             if (cell.isDisabled) classes.push('disabled');
             const label = `${dayNamesFull[cell.date.getDay()]}, ${cell.day} ${monthNames[cell.date.getMonth()]} ${cell.date.getFullYear()}`;
             html += `<div class="${classes.join(' ')}" role="gridcell"
-                data-y="${cell.date.getFullYear()}" data-m="${cell.date.getMonth()}" data-d="${cell.day}"
+                data-date="${formatISODate(cell.date)}"
                 tabindex="${i === tabbableIndex ? '0' : '-1'}"
                 aria-label="${label}"
                 aria-selected="${cell.isSelected}"
@@ -931,24 +877,21 @@
 
         const monthNames = getMonthNames(currentLang);
         const isWheel = mobileView === 'wheel';
-        const y = isWheel ? selectedDate.getFullYear() : mobileViewYear;
-        const m = isWheel ? selectedDate.getMonth() : mobileViewMonth;
+        const y = isWheel ? selectedDate.getFullYear() : GridController.viewYear;
+        const m = isWheel ? selectedDate.getMonth() : GridController.viewMonth;
 
         textEl.textContent = `${monthNames[m]} ${y}`;
         toggleEl.setAttribute('aria-expanded', isWheel ? 'true' : 'false');
         toggleEl.setAttribute('aria-label', getTranslation(isWheel ? 'switchToCalendar' : 'switchToWheel'));
         navEl.dataset.view = isWheel ? 'wheel' : 'calendar';
 
-        // Disable arrows at the edges of the allowed range
+        // Disable arrows at the edges of the allowed range (controller navState)
         const prevBtn = document.getElementById('mdp-prev');
         const nextBtn = document.getElementById('mdp-next');
         if (prevBtn && nextBtn) {
-            const prevEnd = new Date(mobileViewYear, mobileViewMonth, 0);
-            const nextStart = new Date(mobileViewYear, mobileViewMonth + 1, 1);
-            prevBtn.disabled = (mobileViewYear === YEAR_RANGE[0] && mobileViewMonth === 0) ||
-                !!(minDate && prevEnd < minDate);
-            nextBtn.disabled = (mobileViewYear === YEAR_RANGE[1] && mobileViewMonth === 11) ||
-                !!(maxDate && nextStart > maxDate);
+            const nav = GridController.navState();
+            prevBtn.disabled = !nav.canPrev;
+            nextBtn.disabled = !nav.canNext;
         }
     }
 
@@ -958,66 +901,6 @@
             : document.querySelector('#mdp-grid .mdp-day[tabindex="0"]');
         if (!target) return;
         try { target.focus({ preventScroll: true }); } catch (_) { target.focus(); }
-    }
-
-    function shiftMobileMonth(delta) {
-        const next = new Date(mobileViewYear, mobileViewMonth + delta, 1);
-        const y = next.getFullYear();
-        if (y < YEAR_RANGE[0] || y > YEAR_RANGE[1]) return;
-        if (delta < 0 && minDate && new Date(y, next.getMonth() + 1, 0) < minDate) return;
-        if (delta > 0 && maxDate && next > maxDate) return;
-
-        mobileViewYear = y;
-        mobileViewMonth = next.getMonth();
-
-        // Keep roving focus inside the new month
-        const day = Math.min((mobileActiveCellDate || selectedDate).getDate(), getDaysInMonth(mobileViewYear, mobileViewMonth));
-        mobileActiveCellDate = new Date(mobileViewYear, mobileViewMonth, day);
-
-        renderMobileCalendar(delta > 0 ? 'next' : 'prev');
-        if (typeof haptic !== 'undefined') haptic('light');
-    }
-
-    function selectMobileDate(date) {
-        if (!isDateInRange(date.getFullYear(), date.getMonth(), date.getDate())) return;
-
-        const viewStart = new Date(mobileViewYear, mobileViewMonth, 1);
-        const monthStart = new Date(date.getFullYear(), date.getMonth(), 1);
-        const direction = monthStart > viewStart ? 'next' : (monthStart < viewStart ? 'prev' : null);
-
-        selectedDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-        mobileActiveCellDate = new Date(selectedDate);
-        mobileViewYear = selectedDate.getFullYear();
-        mobileViewMonth = selectedDate.getMonth();
-
-        renderMobileCalendar(direction);
-        updateTitle();
-        focusActiveMobileTarget();
-        if (typeof haptic !== 'undefined') haptic('light');
-    }
-
-    function moveMobileActive(days, months) {
-        const base = new Date(mobileActiveCellDate || selectedDate);
-        let target;
-        if (months) {
-            target = new Date(base.getFullYear(), base.getMonth() + months, 1);
-            target.setDate(Math.min(base.getDate(), getDaysInMonth(target.getFullYear(), target.getMonth())));
-        } else {
-            target = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
-        }
-        target = clampDateToRange(target);
-        const ty = target.getFullYear();
-        if (ty < YEAR_RANGE[0] || ty > YEAR_RANGE[1]) return;
-
-        const viewStart = new Date(mobileViewYear, mobileViewMonth, 1);
-        const targetMonthStart = new Date(ty, target.getMonth(), 1);
-        const direction = targetMonthStart > viewStart ? 'next' : (targetMonthStart < viewStart ? 'prev' : null);
-
-        mobileActiveCellDate = target;
-        mobileViewYear = ty;
-        mobileViewMonth = target.getMonth();
-        renderMobileCalendar(direction);
-        focusActiveMobileTarget();
     }
 
     function setMobileView(view, opts = {}) {
@@ -1041,15 +924,23 @@
             columnItemHeights.clear();
             wheelEl.hidden = true;
             calEl.hidden = false;
-            mobileViewYear = selectedDate.getFullYear();
-            mobileViewMonth = selectedDate.getMonth();
-            mobileActiveCellDate = new Date(selectedDate);
+            GridController.resetFrom(selectedDate);
             renderMobileCalendar();
         }
 
         updateMobileNavLabel();
-        if (!opts.silent && typeof haptic !== 'undefined') haptic('light');
+        if (!opts.silent) haptic('light');
         if (!opts.noFocus) focusActiveMobileTarget();
+    }
+
+    // Mobile shell helper: move the roving cell via the controller, then
+    // repaint + refocus (the controller itself never touches the DOM).
+    function mobileMove(move) {
+        const direction = GridController.moveActive(move);
+        if (direction !== false) {
+            renderMobileCalendar(direction);
+            focusActiveMobileTarget();
+        }
     }
 
     function attachMobileCalendarListeners(signal) {
@@ -1063,8 +954,16 @@
             setMobileView(mobileView === 'wheel' ? 'calendar' : 'wheel');
         }, { signal });
 
-        prevBtn.addEventListener('click', () => { if (mobileView === 'calendar') shiftMobileMonth(-1); }, { signal });
-        nextBtn.addEventListener('click', () => { if (mobileView === 'calendar') shiftMobileMonth(1); }, { signal });
+        prevBtn.addEventListener('click', () => {
+            if (mobileView !== 'calendar') return;
+            const direction = GridController.shiftMonth(-1);
+            if (direction) { renderMobileCalendar(direction); haptic('light'); }
+        }, { signal });
+        nextBtn.addEventListener('click', () => {
+            if (mobileView !== 'calendar') return;
+            const direction = GridController.shiftMonth(1);
+            if (direction) { renderMobileCalendar(direction); haptic('light'); }
+        }, { signal });
 
         // Swipe horizontally to change month. A swipe must not also register as a tap.
         let swipeStartX = 0, swipeStartY = 0, swipeTracking = false, swallowClick = false;
@@ -1083,7 +982,8 @@
             if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
                 swallowClick = true;
                 setTimeout(() => { swallowClick = false; }, 0);
-                shiftMobileMonth(dx < 0 ? 1 : -1); // grid is always LTR
+                const direction = GridController.shiftMonth(dx < 0 ? 1 : -1); // grid is always LTR
+                if (direction) { renderMobileCalendar(direction); haptic('light'); }
             }
         }, { signal });
 
@@ -1093,31 +993,40 @@
             if (swallowClick) return;
             const cell = e.target.closest('.mdp-day');
             if (!cell || cell.classList.contains('disabled')) return;
-            selectMobileDate(new Date(+cell.dataset.y, +cell.dataset.m, +cell.dataset.d));
+            const direction = GridController.select(parseISODate(cell.dataset.date));
+            if (direction !== false) {
+                renderMobileCalendar(direction);
+                updateTitle();
+                focusActiveMobileTarget();
+                haptic('light');
+            }
         }, { signal });
 
         gridEl.addEventListener('keydown', (e) => {
-            const base = mobileActiveCellDate || selectedDate;
-            switch (e.key) {
-                case 'ArrowLeft': moveMobileActive(-1, 0); break;
-                case 'ArrowRight': moveMobileActive(1, 0); break;
-                case 'ArrowUp': moveMobileActive(-7, 0); break;
-                case 'ArrowDown': moveMobileActive(7, 0); break;
-                case 'PageUp': moveMobileActive(0, -1); break;
-                case 'PageDown': moveMobileActive(0, 1); break;
-                case 'Home': moveMobileActive(-base.getDay(), 0); break;
-                case 'End': moveMobileActive(6 - base.getDay(), 0); break;
-                case ' ':
-                    selectMobileDate(base);
-                    break;
-                case 'Enter':
-                    selectMobileDate(base);
-                    closePicker(true);
-                    break;
-                default: return;
-            }
+            const resolved = GridController.resolveKey(e.key, e);
+            if (resolved.action === 'none') return;
             e.preventDefault();
             e.stopPropagation();
+            const base = GridController.activeDate || selectedDate;
+            switch (resolved.action) {
+                case 'move':
+                    mobileMove(resolved);
+                    break;
+                case 'move-week':
+                    mobileMove({ days: resolved.to === 'start' ? -base.getDay() : 6 - base.getDay() });
+                    break;
+                case 'select':
+                    if (GridController.selectActive() !== false) {
+                        renderMobileCalendar();
+                        updateTitle();
+                        focusActiveMobileTarget();
+                        haptic('light');
+                    }
+                    break;
+                case 'confirm':
+                    if (GridController.selectActive() !== false) closePicker(true);
+                    break;
+            }
         }, { signal });
     }
 
@@ -1125,15 +1034,11 @@
     // OPEN / CLOSE
     // ═══════════════════════════════════════════════════════════════════════════
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // DESKTOP CALENDAR PICKER
-    // ═══════════════════════════════════════════════════════════════════════════
-
-    let desktopModal = null;
-    let desktopAbortController = null;
-    let desktopViewYear = 2026;
-    let desktopViewMonth = 0;
-    let desktopActiveCellDate = null;
+    // #8 Phase 4 (v2.9.46): the desktop calendar shell lives in
+    // js/datepicker-desktop.js (createDesktopCalendarModal, render/paintDesktopCalendar,
+    // closeDesktopCalendar, attachDesktopCalendarListeners, openDesktopCalendar +
+    // desktopModal/desktopAbortController/desktopDateTempNative state). It reaches
+    // this file's state and helpers through window.DatePickerDesktopContext (below).
 
     function buildCalendarGrid(year, month, firstDayOfWeek) {
         const firstOfMonth = new Date(year, month, 1);
@@ -1168,716 +1073,203 @@
         return cells;
     }
 
-    function createDesktopCalendarModal() {
-        const backdrop = document.createElement('div');
-        backdrop.className = 'date-picker-backdrop';
-        backdrop.id = 'desktop-calendar-backdrop';
+    // ═══════════════════════════════════════════════════════════════════════════
+    // GRID CONTROLLER — one calendar-grid controller for both shells (F15,
+    // v2.9.26). Owns view state, navigation, selection, clamping and keyboard
+    // semantics. It never touches the DOM: it returns data / directions and
+    // the mobile and desktop shell adapters paint. Only one picker is ever
+    // open (isPickerOpen guard), so a single instance is correct.
+    // ═══════════════════════════════════════════════════════════════════════════
+    const GridController = {
+        viewYear: new Date().getFullYear(),
+        viewMonth: new Date().getMonth(),
+        activeDate: null, // Date | null — roving-focus cell
 
-        const modal = document.createElement('div');
-        modal.className = 'desktop-calendar-modal';
-        modal.id = 'desktop-calendar-modal';
-        modal.setAttribute('role', 'dialog');
-        modal.setAttribute('aria-modal', 'true');
-        modal.setAttribute('aria-labelledby', 'desktop-calendar-title');
+        /** (Re)initialise the view from a date (called on every open, and
+            when the mobile picker switches back from wheel to calendar). */
+        resetFrom(date) {
+            const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+            this.viewYear = d.getFullYear();
+            this.viewMonth = d.getMonth();
+            this.activeDate = new Date(d);
+        },
 
-        // Force LTR layout for consistent UX - only text is translated, not layout
-        modal.setAttribute('dir', 'ltr');
-
-        modal.innerHTML = `
-            <div class="desktop-calendar-header">
-                <h2 id="desktop-calendar-title">${getTranslation('selectDate')}</h2>
-                <button type="button" class="desktop-calendar-close" id="desktop-calendar-close" 
-                        aria-label="${getTranslation('cancelDate')}">✕</button>
-            </div>
-            <div class="desktop-calendar-input-row">
-                <input type="text" 
-                       id="desktop-calendar-input" 
-                       class="desktop-calendar-input" 
-                       placeholder="DD/MM/YYYY"
-                       maxlength="10"
-                       autocomplete="off">
-                <div id="desktop-calendar-error" class="desktop-calendar-error" aria-live="polite"></div>
-            </div>
-            <div class="desktop-calendar-nav">
-                <button type="button" id="desktop-cal-prev" class="desktop-calendar-nav-btn" 
-                        aria-label="${getTranslation('prevMonth')}">◀</button>
-                <div class="dcal-select-wrapper" style="position:relative;">
-                    <select id="desktop-cal-month" style="display:none;" aria-label="Month"></select>
-                    <button type="button" id="dcal-month-trigger" class="dcal-custom-trigger" aria-label="Month">
-                        <span id="dcal-month-text"></span>
-                        <svg class="dcal-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" width="14" height="14">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                        </svg>
-                    </button>
-                    <div id="dcal-month-dropdown" class="dcal-custom-dropdown hidden"></div>
-                </div>
-                <div class="dcal-select-wrapper" style="position:relative;">
-                    <select id="desktop-cal-year" style="display:none;" aria-label="Year"></select>
-                    <button type="button" id="dcal-year-trigger" class="dcal-custom-trigger" aria-label="Year">
-                        <span id="dcal-year-text"></span>
-                        <svg class="dcal-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24" width="14" height="14">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                        </svg>
-                    </button>
-                    <div id="dcal-year-dropdown" class="dcal-custom-dropdown hidden"></div>
-                </div>
-                <button type="button" id="desktop-cal-next" class="desktop-calendar-nav-btn" 
-                        aria-label="${getTranslation('nextMonth')}">▶</button>
-            </div>
-            <div class="desktop-calendar-weekdays" id="desktop-cal-weekdays"></div>
-            <div class="desktop-calendar-grid" id="desktop-cal-grid" role="grid" tabindex="0"></div>
-            <div class="desktop-calendar-footer">
-                <button type="button" class="desktop-calendar-btn today" id="desktop-cal-today">
-                    ${getTranslation('todayDate')}
-                </button>
-                <div class="desktop-calendar-footer-right">
-                    <button type="button" class="desktop-calendar-btn cancel" id="desktop-cal-cancel">
-                        ${getTranslation('cancelDate')}
-                    </button>
-                    <button type="button" class="desktop-calendar-btn confirm" id="desktop-cal-confirm">
-                        ${getTranslation('confirmDate')}
-                    </button>
-                </div>
-            </div>
-        `;
-
-        backdrop.appendChild(modal);
-        document.body.appendChild(backdrop);
-        return backdrop;
-    }
-
-    function renderDesktopCalendar(direction = null) {
-        if (!desktopModal) return;
-        const isRTL = currentLang === 'ar';
-        const firstDayOfWeek = getFirstDayOfWeek(currentLang);
-        const monthNames = getMonthNames(currentLang);
-
-        // Weekday headers
-        const weekdaysEl = document.getElementById('desktop-cal-weekdays');
-        const dayNames = getDayNamesShort(currentLang);
-        let weekdaysHTML = '';
-        for (let i = 0; i < 7; i++) {
-            const dayIndex = (firstDayOfWeek + i) % 7;
-            weekdaysHTML += `<div class="desktop-calendar-weekday">${dayNames[dayIndex]}</div>`;
-        }
-        weekdaysEl.innerHTML = weekdaysHTML;
-
-        // Month dropdown
-        const monthSelect = document.getElementById('desktop-cal-month');
-        const monthDropdown = document.getElementById('dcal-month-dropdown');
-        const monthText = document.getElementById('dcal-month-text');
-
-        let monthSelectHTML = '';
-        let monthDropdownHTML = '';
-
-        monthNames.forEach((name, i) => {
-            const isSelected = i === desktopViewMonth;
-            if (isSelected && monthText) monthText.textContent = name;
-            monthSelectHTML += `<option value="${i}" ${isSelected ? 'selected' : ''}>${name}</option>`;
-            monthDropdownHTML += `<div class="dcal-dropdown-option ${isSelected ? 'selected' : ''}" data-value="${i}">${name}</div>`;
-        });
-        if (monthSelect) monthSelect.innerHTML = monthSelectHTML;
-        if (monthDropdown) monthDropdown.innerHTML = monthDropdownHTML;
-
-        // Year dropdown (dynamic based on min/max)
-        const yearSelect = document.getElementById('desktop-cal-year');
-        const yearDropdown = document.getElementById('dcal-year-dropdown');
-        const yearText = document.getElementById('dcal-year-text');
-
-        const minYear = minDate ? minDate.getFullYear() : YEAR_RANGE[0];
-        const maxYear = maxDate ? maxDate.getFullYear() : YEAR_RANGE[1];
-
-        let yearSelectHTML = '';
-        let yearDropdownHTML = '';
-
-        for (let y = minYear; y <= maxYear; y++) {
-            const isSelected = y === desktopViewYear;
-            if (isSelected && yearText) yearText.textContent = y;
-            yearSelectHTML += `<option value="${y}" ${isSelected ? 'selected' : ''}>${y}</option>`;
-            yearDropdownHTML += `<div class="dcal-dropdown-option ${isSelected ? 'selected' : ''}" data-value="${y}">${y}</div>`;
-        }
-        if (yearSelect) yearSelect.innerHTML = yearSelectHTML;
-        if (yearDropdown) yearDropdown.innerHTML = yearDropdownHTML;
-
-        // Calendar grid
-        const gridEl = document.getElementById('desktop-cal-grid');
-        const cells = buildCalendarGrid(desktopViewYear, desktopViewMonth, firstDayOfWeek);
-        const dayNamesFull = getDayNamesFull(currentLang);
-
-        const nextView = document.createElement('div');
-        nextView.className = 'desktop-calendar-view';
-
-        let gridHTML = '';
-        cells.forEach((cell, i) => {
-            const classes = ['desktop-calendar-day'];
-            if (!cell.isInMonth) classes.push('outside-month');
-            if (cell.isToday) classes.push('today');
-            if (cell.isSelected) classes.push('selected');
-            if (cell.isDisabled) classes.push('disabled');
-
-            const isActive = desktopActiveCellDate &&
-                cell.date.getTime() === desktopActiveCellDate.getTime();
-            if (isActive) classes.push('active');
-
-            // Full date label for screen readers
-            const dateLabel = `${dayNamesFull[cell.date.getDay()]}, ${cell.day} ${monthNames[cell.date.getMonth()]} ${cell.date.getFullYear()}`;
-
-            gridHTML += `<div class="${classes.join(' ')}" 
-                data-date="${cell.date.toISOString()}"
-                role="gridcell"
-                tabindex="${isActive ? '0' : '-1'}"
-                aria-label="${dateLabel}"
-                aria-selected="${cell.isSelected}"
-                ${cell.isDisabled ? 'aria-disabled="true"' : ''}>
-                ${cell.day}
-            </div>`;
-        });
-        nextView.innerHTML = gridHTML;
-
-        // Animation logic
-        // #10: Cleanup any zombie views from rapid clicking
-        const views = gridEl.querySelectorAll('.desktop-calendar-view');
-        let currentView = null;
-        if (views.length > 0) {
-            // Keep the last one (most recent) as current
-            currentView = views[views.length - 1];
-            // Remove others immediately
-            for (let i = 0; i < views.length - 1; i++) {
-                views[i].remove();
+        /** Grid data model — the only thing renderers consume. */
+        computeGrid() {
+            const firstDayOfWeek = getFirstDayOfWeek();
+            const dayNamesShort = getDayNamesShort(currentLang);
+            const weekdayLabels = [];
+            for (let i = 0; i < 7; i++) {
+                weekdayLabels.push(dayNamesShort[(firstDayOfWeek + i) % 7]);
             }
-            // Strip animation classes from survivor to ensure clean state
-            currentView.className = 'desktop-calendar-view';
-        }
-
-        // Only animate if we have a current view and a valid direction ('prev' or 'next')
-        if (currentView && direction && direction !== 'none') {
-            gridEl.appendChild(nextView);
-
-            // Prepare animation classes
-            nextView.classList.add(`anim-${direction}-enter`);
-            currentView.classList.add(`anim-${direction}-exit`);
-
-            // Force reflow
-            void nextView.offsetWidth;
-
-            // Trigger animation
-            requestAnimationFrame(() => {
-                nextView.classList.add(`anim-${direction}-enter-active`);
-                currentView.classList.add(`anim-${direction}-exit-active`);
-            });
-
-            // Cleanup after animation (250ms matches CSS)
-            setTimeout(() => {
-                // Check if currentView is still in DOM before removing (it might have been removed by a subsequent render)
-                if (currentView.isConnected) {
-                    currentView.remove();
-                }
-                if (nextView.isConnected) {
-                    nextView.classList.remove(`anim-${direction}-enter`, `anim-${direction}-enter-active`);
-                }
-            }, 260);
-        } else {
-            gridEl.innerHTML = '';
-            gridEl.appendChild(nextView);
-        }
-    }
-
-    function closeDesktopCalendar(confirmed) {
-        if (!desktopModal || !isPickerOpen) return;
-
-        desktopModal.classList.remove('visible');
-        isPickerOpen = false;
-
-        setTimeout(() => {
-            if (typeof ScrollLock !== 'undefined') ScrollLock.disable();
-            else document.body.classList.remove('scroll-lock');
-        }, 300);
-
-        if (desktopAbortController) {
-            desktopAbortController.abort();
-            desktopAbortController = null;
-        }
-
-        if (confirmed && onConfirmCallback && selectedDate) {
-            const finalDate = clampDateToRange(new Date(selectedDate));
-            onConfirmCallback(finalDate);
-            if (typeof autoFitAllInputs === 'function') autoFitAllInputs();
-        } else if (onConfirmCallback) {
-            onConfirmCallback(null);
-        }
-
-        onConfirmCallback = null;
-
-        restoreFocusToLauncher();
-        minDate = null;
-        maxDate = null;
-
-        if (typeof BackHandler !== 'undefined') {
-            BackHandler.pop('date-picker');
-        }
-
-        if (typeof haptic !== 'undefined') haptic('light');
-    }
-
-    function attachDesktopCalendarListeners(inputField, signal) {
-        desktopModal.addEventListener('click', (e) => {
-            if (e.target === desktopModal) {
-                closeDesktopCalendar(false);
-                return;
-            }
-
-            const monthDropdown = document.getElementById('dcal-month-dropdown');
-            const monthTrigger = document.getElementById('dcal-month-trigger');
-            const yearDropdown = document.getElementById('dcal-year-dropdown');
-            const yearTrigger = document.getElementById('dcal-year-trigger');
-
-            const openDropdown = (dropdown, trigger) => {
-                dropdown.classList.remove('hidden');
-                dropdown.style.opacity = '0';
-                dropdown.style.transform = 'scaleY(0.95) translateY(-4px)';
-                void dropdown.offsetHeight; // force reflow
-                dropdown.style.opacity = '1';
-                dropdown.style.transform = 'scaleY(1) translateY(0)';
-                if (trigger) trigger.querySelector('.dcal-chevron').style.transform = 'rotate(180deg)';
-
-                // Scroll selected into view
-                const selected = dropdown.querySelector('.selected');
-                if (selected) setTimeout(() => selected.scrollIntoView({ block: 'center' }), 10);
+            return {
+                cells: buildCalendarGrid(this.viewYear, this.viewMonth, firstDayOfWeek),
+                weekdayLabels,
+                nav: this.navState(),
+                activeDate: this.activeDate,
+                viewYear: this.viewYear,
+                viewMonth: this.viewMonth,
             };
+        },
 
-            const closeDropdown = (dropdown, trigger) => {
-                if (!dropdown || dropdown.classList.contains('hidden')) return;
-                dropdown.style.opacity = '0';
-                dropdown.style.transform = 'scaleY(0.95) translateY(-4px)';
-                setTimeout(() => dropdown.classList.add('hidden'), 150);
-                if (trigger) trigger.querySelector('.dcal-chevron').style.transform = '';
-            };
+        /** { canPrev, canNext } — drives both shells' nav-button disabled state. */
+        navState() {
+            return { canPrev: this.canShiftMonth(-1), canNext: this.canShiftMonth(1) };
+        },
 
-            const isMonthTrigger = monthTrigger && (e.target === monthTrigger || monthTrigger.contains(e.target));
-            const isYearTrigger = yearTrigger && (e.target === yearTrigger || yearTrigger.contains(e.target));
+        /** Can the view shift by delta months? (YEAR_RANGE + min/max month-end guards.) */
+        canShiftMonth(delta) {
+            const next = new Date(this.viewYear, this.viewMonth + delta, 1);
+            const y = next.getFullYear();
+            if (y < YEAR_RANGE[0] || y > YEAR_RANGE[1]) return false;
+            if (delta < 0 && minDate && new Date(y, next.getMonth() + 1, 0) < minDate) return false;
+            if (delta > 0 && maxDate && next > maxDate) return false;
+            return true;
+        },
 
-            // Close dropdowns if clicking outside
-            if (!isMonthTrigger && !isYearTrigger) {
-                closeDropdown(monthDropdown, monthTrigger);
-                closeDropdown(yearDropdown, yearTrigger);
-            }
+        /** Shift the view by delta months. Returns 'prev' | 'next', or false when refused. */
+        shiftMonth(delta) {
+            if (!this.canShiftMonth(delta)) return false;
+            const next = new Date(this.viewYear, this.viewMonth + delta, 1);
+            this.viewYear = next.getFullYear();
+            this.viewMonth = next.getMonth();
+            // Keep roving focus inside the new month.
+            const day = Math.min((this.activeDate || selectedDate).getDate(), getDaysInMonth(this.viewYear, this.viewMonth));
+            this.activeDate = new Date(this.viewYear, this.viewMonth, day);
+            return delta > 0 ? 'next' : 'prev';
+        },
 
-            if (isMonthTrigger) {
-                const isHidden = monthDropdown.classList.contains('hidden');
-                closeDropdown(yearDropdown, yearTrigger); // Close the other one
-                if (isHidden) {
-                    openDropdown(monthDropdown, monthTrigger);
-                } else {
-                    closeDropdown(monthDropdown, monthTrigger);
-                }
-                return;
-            }
-
-            if (isYearTrigger) {
-                const isHidden = yearDropdown.classList.contains('hidden');
-                closeDropdown(monthDropdown, monthTrigger); // Close the other one
-                if (isHidden) {
-                    openDropdown(yearDropdown, yearTrigger);
-                } else {
-                    closeDropdown(yearDropdown, yearTrigger);
-                }
-                return;
-            }
-
-            // Option clicks
-            const option = e.target.closest('.dcal-dropdown-option');
-            if (option) {
-                if (monthDropdown && monthDropdown.contains(option)) {
-                    desktopViewMonth = Number.parseInt(option.dataset.value, 10);
-                    renderDesktopCalendar('none');
-                    closeDropdown(monthDropdown, monthTrigger);
-                } else if (yearDropdown && yearDropdown.contains(option)) {
-                    desktopViewYear = Number.parseInt(option.dataset.value, 10);
-                    renderDesktopCalendar('none');
-                    closeDropdown(yearDropdown, yearTrigger);
-                }
-            }
-        }, { signal });
-
-        document.getElementById('desktop-calendar-close').addEventListener('click', () => closeDesktopCalendar(false), { signal });
-        document.getElementById('desktop-cal-cancel').addEventListener('click', () => closeDesktopCalendar(false), { signal });
-        document.getElementById('desktop-cal-confirm').addEventListener('click', () => closeDesktopCalendar(true), { signal });
-
-        document.getElementById('desktop-cal-today').addEventListener('click', () => {
-            let today = new Date();
-            today.setHours(0, 0, 0, 0);
-            // #5: Clamp today to range instead of doing nothing
-            today = clampDateToRange(today);
-            selectedDate = today;
-            desktopViewYear = today.getFullYear();
-            desktopViewMonth = today.getMonth();
-            desktopActiveCellDate = new Date(today);
-            // Set value with LRM-decoration if initDateInput is active; also update dataset.iso
-            const ty = today.getFullYear();
-            const tm = String(today.getMonth() + 1).padStart(2, '0');
-            const td2 = String(today.getDate()).padStart(2, '0');
-            inputField.value = (typeof dateBuildValue === 'function')
-                ? dateBuildValue(td2, tm, String(ty), false)
-                : formatDDMMYYYY(today);
-            inputField.dataset.iso = `${ty}-${tm}-${td2}`;
-            document.getElementById('desktop-calendar-error').textContent = '';
-            renderDesktopCalendar('none'); // No animation for 'today' button
-        }, { signal });
-
-        // Mousewheel navigation for calendar grid
-        let mousewheelTimeout = null;
-        document.getElementById('desktop-cal-grid').addEventListener('wheel', (e) => {
-            e.preventDefault(); // Prevent page scrolling
-            if (mousewheelTimeout) clearTimeout(mousewheelTimeout);
-
-            mousewheelTimeout = setTimeout(() => {
-                const effectiveMinYear = minDate ? minDate.getFullYear() : YEAR_RANGE[0];
-                const effectiveMaxYear = maxDate ? maxDate.getFullYear() : YEAR_RANGE[1];
-                const minMonth = minDate && desktopViewYear === effectiveMinYear ? minDate.getMonth() : 0;
-                const maxMonth = maxDate && desktopViewYear === effectiveMaxYear ? maxDate.getMonth() : 11;
-
-                if (e.deltaY > 0) {
-                    // Scroll down → next month
-                    desktopViewMonth++;
-                    if (desktopViewMonth > 11) { desktopViewMonth = 0; desktopViewYear++; }
-                    if (desktopViewYear > effectiveMaxYear ||
-                        (desktopViewYear === effectiveMaxYear && desktopViewMonth > maxMonth)) {
-                        desktopViewYear = effectiveMaxYear;
-                        desktopViewMonth = maxMonth;
-                    }
-                    renderDesktopCalendar('next');
-                } else {
-                    // Scroll up → prev month
-                    desktopViewMonth--;
-                    if (desktopViewMonth < 0) { desktopViewMonth = 11; desktopViewYear--; }
-                    if (desktopViewYear < effectiveMinYear ||
-                        (desktopViewYear === effectiveMinYear && desktopViewMonth < minMonth)) {
-                        desktopViewYear = effectiveMinYear;
-                        desktopViewMonth = minMonth;
-                    }
-                    renderDesktopCalendar('prev');
-                }
-            }, 50); // 50ms debounce for smooth scrolling
-        }, { signal });
-
-        document.getElementById('desktop-cal-prev').addEventListener('click', () => {
-            desktopViewMonth--;
-            if (desktopViewMonth < 0) { desktopViewMonth = 11; desktopViewYear--; }
-            // #7: Bound to min year
-            const effectiveMinYear = minDate ? minDate.getFullYear() : YEAR_RANGE[0];
-            if (desktopViewYear < effectiveMinYear) {
-                desktopViewYear = effectiveMinYear;
-                desktopViewMonth = minDate ? minDate.getMonth() : 0;
-            }
-            renderDesktopCalendar('prev');
-        }, { signal });
-
-        document.getElementById('desktop-cal-next').addEventListener('click', () => {
-            desktopViewMonth++;
-            if (desktopViewMonth > 11) { desktopViewMonth = 0; desktopViewYear++; }
-            // #7: Bound to max year
-            const effectiveMaxYear = maxDate ? maxDate.getFullYear() : YEAR_RANGE[1];
-            if (desktopViewYear > effectiveMaxYear) {
-                desktopViewYear = effectiveMaxYear;
-                desktopViewMonth = maxDate ? maxDate.getMonth() : 11;
-            }
-            renderDesktopCalendar('next');
-        }, { signal });
-
-        // Handle click and double-click on calendar days
-        const gridContainer = document.getElementById('desktop-cal-grid');
-
-        gridContainer.addEventListener('click', (e) => {
-            const dayEl = e.target.closest('.desktop-calendar-day');
-            if (!dayEl || dayEl.classList.contains('disabled')) return;
-
-            const clickedDate = new Date(dayEl.dataset.date);
-            selectedDate = clickedDate;
-            desktopActiveCellDate = new Date(clickedDate);
-            // Set value with LRM-decoration if initDateInput is active; also update dataset.iso
-            const cy = clickedDate.getFullYear();
-            const cm = String(clickedDate.getMonth() + 1).padStart(2, '0');
-            const cd = String(clickedDate.getDate()).padStart(2, '0');
-            inputField.value = (typeof dateBuildValue === 'function')
-                ? dateBuildValue(cd, cm, String(cy), false)
-                : formatDDMMYYYY(clickedDate);
-            inputField.dataset.iso = `${cy}-${cm}-${cd}`;
-
-            // Update visual state inline without re-rendering (preserves DOM for dblclick)
-            gridContainer.querySelectorAll('.desktop-calendar-day.selected').forEach(el => {
-                el.classList.remove('selected');
-                el.setAttribute('aria-selected', 'false');
-            });
-            gridContainer.querySelectorAll('.desktop-calendar-day.active').forEach(el => {
-                el.classList.remove('active');
-                el.setAttribute('tabindex', '-1');
-            });
-            dayEl.classList.add('selected', 'active');
-            dayEl.setAttribute('aria-selected', 'true');
-            dayEl.setAttribute('tabindex', '0');
-        }, { signal });
-
-        // Double-click to confirm immediately
-        gridContainer.addEventListener('dblclick', (e) => {
-            const dayEl = e.target.closest('.desktop-calendar-day');
-            if (!dayEl || dayEl.classList.contains('disabled')) return;
-            selectedDate = new Date(dayEl.dataset.date);
-            closeDesktopCalendar(true);
-        }, { signal });
-
-        const gridEl = document.getElementById('desktop-cal-grid');
-        gridEl.addEventListener('keydown', (e) => {
-            if (!desktopActiveCellDate) return;
-            let delta = 0, monthDelta = 0, yearDelta = 0;
-
-            switch (e.key) {
-                case 'ArrowUp': delta = -7; break;
-                case 'ArrowDown': delta = 7; break;
-                case 'ArrowLeft': delta = -1; break;
-                case 'ArrowRight': delta = 1; break;
-                case 'PageUp': if (e.shiftKey) yearDelta = -1; else monthDelta = -1; break;
-                case 'PageDown': if (e.shiftKey) yearDelta = 1; else monthDelta = 1; break;
-                case 'Enter':
-                    e.preventDefault();
-                    if (isDateInRange(desktopActiveCellDate.getFullYear(), desktopActiveCellDate.getMonth(), desktopActiveCellDate.getDate())) {
-                        selectedDate = new Date(desktopActiveCellDate);
-                        closeDesktopCalendar(true);
-                    }
-                    return;
-                case 'Escape': e.preventDefault(); closeDesktopCalendar(false); return;
-                default: return;
-            }
-            e.preventDefault();
-
-            if (delta !== 0) {
-                const newDate = new Date(desktopActiveCellDate);
-                newDate.setDate(newDate.getDate() + delta);
-                while (!isDateInRange(newDate.getFullYear(), newDate.getMonth(), newDate.getDate())) {
-                    newDate.setDate(newDate.getDate() + (delta > 0 ? 1 : -1));
-                    if (newDate.getFullYear() < YEAR_RANGE[0] || newDate.getFullYear() > YEAR_RANGE[1]) break;
-                }
-                if (isDateInRange(newDate.getFullYear(), newDate.getMonth(), newDate.getDate())) {
-                    desktopActiveCellDate = newDate;
-                    desktopViewYear = newDate.getFullYear();
-                    desktopViewMonth = newDate.getMonth();
-                    renderDesktopCalendar();
-                    requestAnimationFrame(() => {
-                        const activeCell = gridEl.querySelector('.desktop-calendar-day.active');
-                        if (activeCell) activeCell.focus();
-                    });
-                }
-            }
-            if (monthDelta !== 0) {
-                const newDate = new Date(desktopActiveCellDate);
-                newDate.setMonth(newDate.getMonth() + monthDelta);
-                desktopActiveCellDate = newDate;
-                desktopViewYear = newDate.getFullYear();
-                desktopViewMonth = newDate.getMonth();
-                renderDesktopCalendar();
-            }
-            if (yearDelta !== 0) {
-                const newDate = new Date(desktopActiveCellDate);
-                newDate.setFullYear(newDate.getFullYear() + yearDelta);
-                desktopActiveCellDate = newDate;
-                desktopViewYear = newDate.getFullYear();
-                desktopViewMonth = newDate.getMonth();
-                renderDesktopCalendar();
-            }
-        }, { signal });
-
-        // Use initDateInput if available for consistent date input behavior
-        // Otherwise fall back to basic auto-slash formatting
-        if (typeof initDateInput === 'function') {
-            // Create a hidden native input for sync
-            const tempNativeInput = document.createElement('input');
-            tempNativeInput.type = 'date';
-            // Use local date components (not toISOString) to avoid UTC off-by-one in non-UTC timezones
+        /** Jump straight to a month (month/year dropdowns). Clamps to
+            YEAR_RANGE and the min/max month bounds. Returns the slide
+            direction, or null when the target is the current month. */
+        jumpTo(year, month) {
+            let y = Math.min(Math.max(year, YEAR_RANGE[0]), YEAR_RANGE[1]);
+            let m = Math.min(Math.max(month, 0), 11);
             if (minDate) {
-                tempNativeInput.min = `${minDate.getFullYear()}-${String(minDate.getMonth() + 1).padStart(2, '0')}-${String(minDate.getDate()).padStart(2, '0')}`;
+                const minY = minDate.getFullYear(), minM = minDate.getMonth();
+                if (y < minY || (y === minY && m < minM)) { y = minY; m = minM; }
             }
             if (maxDate) {
-                tempNativeInput.max = `${maxDate.getFullYear()}-${String(maxDate.getMonth() + 1).padStart(2, '0')}-${String(maxDate.getDate()).padStart(2, '0')}`;
+                const maxY = maxDate.getFullYear(), maxM = maxDate.getMonth();
+                if (y > maxY || (y === maxY && m > maxM)) { y = maxY; m = maxM; }
             }
-            initDateInput(inputField, tempNativeInput);
+            const viewStart = new Date(this.viewYear, this.viewMonth, 1);
+            const targetStart = new Date(y, m, 1);
+            const direction = targetStart > viewStart ? 'next' : (targetStart < viewStart ? 'prev' : null);
+            this.viewYear = y;
+            this.viewMonth = m;
+            const day = Math.min((this.activeDate || selectedDate).getDate(), getDaysInMonth(y, m));
+            this.activeDate = new Date(y, m, day);
+            return direction;
+        },
 
-            // Sync changes back to calendar
-            tempNativeInput.addEventListener('change', () => {
-                if (tempNativeInput.value) {
-                    const [y, m, d] = tempNativeInput.value.split('-').map(Number);
-                    const parsed = new Date(y, m - 1, d);
-                    if (isDateInRange(y, m - 1, d)) {
-                        selectedDate = parsed;
-                        desktopViewYear = y;
-                        desktopViewMonth = m - 1;
-                        desktopActiveCellDate = new Date(parsed);
-                        document.getElementById('desktop-calendar-error').textContent = '';
-                        renderDesktopCalendar();
-                    }
-                }
-            });
-        } else {
-            // Fallback: auto-insert slashes and validate
-            inputField.addEventListener('input', () => {
-                const errorEl = document.getElementById('desktop-calendar-error');
-                let val = inputField.value.replace(/[^0-9]/g, '');
-
-                // Auto-insert slashes
-                if (val.length > 2) val = val.slice(0, 2) + '/' + val.slice(2);
-                if (val.length > 5) val = val.slice(0, 5) + '/' + val.slice(5);
-                if (val.length > 10) val = val.slice(0, 10);
-                inputField.value = val;
-
-                // Validate when complete
-                if (val.length === 10) {
-                    const parsed = parseDDMMYYYYStrict(val);
-                    if (!parsed) {
-                        errorEl.textContent = getTranslation('invalidDateHint');
-                    } else if (!isDateInRange(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())) {
-                        let hint = getTranslation('dateRangeHint');
-                        if (minDate) hint = hint.replace('{min}', formatDDMMYYYY(minDate));
-                        if (maxDate) hint = hint.replace('{max}', formatDDMMYYYY(maxDate));
-                        errorEl.textContent = hint;
-                    } else {
-                        errorEl.textContent = '';
-                        selectedDate = parsed;
-                        desktopViewYear = parsed.getFullYear();
-                        desktopViewMonth = parsed.getMonth();
-                        desktopActiveCellDate = new Date(parsed);
-                        renderDesktopCalendar();
-                    }
-                } else {
-                    errorEl.textContent = '';
-                }
-            }, { signal });
-        }
-
-        inputField.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                const errorEl = document.getElementById('desktop-calendar-error');
-                const parsed = parseDDMMYYYYStrict(inputField.value);
-                // #8: Show error instead of silently ignoring
-                if (!parsed) {
-                    errorEl.textContent = getTranslation('invalidDateHint');
-                } else if (!isDateInRange(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())) {
-                    let hint = getTranslation('dateRangeHint');
-                    if (minDate) hint = hint.replace('{min}', formatDDMMYYYY(minDate));
-                    if (maxDate) hint = hint.replace('{max}', formatDDMMYYYY(maxDate));
-                    errorEl.textContent = hint;
-                } else {
-                    selectedDate = parsed;
-                    closeDesktopCalendar(true);
-                }
+        /** Move the roving-focus cell. Months/years via addMonthsClamped
+            (#18: Jan 31 + 1 month lands on Feb 28, not Mar 3); days via
+            setDate. Then clamps to range (D5). Returns the slide direction,
+            null when the target stays in the current month, or false when
+            the target falls outside YEAR_RANGE. */
+        moveActive({ days = 0, months = 0, years = 0 } = {}) {
+            const base = new Date(this.activeDate || selectedDate);
+            let target;
+            if (months || years) {
+                const delta = months + years * 12;
+                target = addMonthsClamped(base, delta);
+            } else {
+                target = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
             }
-        }, { signal });
+            target = clampDateToRange(target);
+            const ty = target.getFullYear();
+            if (ty < YEAR_RANGE[0] || ty > YEAR_RANGE[1]) return false;
+            const viewStart = new Date(this.viewYear, this.viewMonth, 1);
+            const targetMonthStart = new Date(ty, target.getMonth(), 1);
+            const direction = targetMonthStart > viewStart ? 'next' : (targetMonthStart < viewStart ? 'prev' : null);
+            this.activeDate = target;
+            this.viewYear = ty;
+            this.viewMonth = target.getMonth();
+            return direction;
+        },
 
-        // #1: Modal-level keydown handler for Escape + Tab focus trap
-        const modalContent = desktopModal.querySelector('.desktop-calendar-modal');
-        const focusableSelector = 'button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        /** Today, clamped to range; sets selection + view. Returns the slide
+            direction, or null when today is in the current month. */
+        goToToday() {
+            let today = new Date();
+            today.setHours(0, 0, 0, 0);
+            today = clampDateToRange(today);
+            selectedDate = today;
+            const viewStart = new Date(this.viewYear, this.viewMonth, 1);
+            const targetStart = new Date(today.getFullYear(), today.getMonth(), 1);
+            const direction = targetStart > viewStart ? 'next' : (targetStart < viewStart ? 'prev' : null);
+            this.viewYear = today.getFullYear();
+            this.viewMonth = today.getMonth();
+            this.activeDate = new Date(today);
+            return direction;
+        },
 
-        modalContent.addEventListener('keydown', (e) => {
-            // Escape anywhere in modal closes it
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                closeDesktopCalendar(false);
-                return;
+        /** Full select: range check, sets selectedDate + activeDate, moves
+            the view to the selected month. Returns the slide direction
+            ('prev' | 'next' | null), or false when the date is out of range.
+            (Mobile click, keyboard Space/Enter.) The shell paints afterwards.
+            NOTE: callers must test `!== false` — null is a successful
+            same-month select, not a failure. */
+        select(date) {
+            if (!date || !isDateInRange(date.getFullYear(), date.getMonth(), date.getDate())) return false;
+            const viewStart = new Date(this.viewYear, this.viewMonth, 1);
+            const monthStart = new Date(date.getFullYear(), date.getMonth(), 1);
+            const direction = monthStart > viewStart ? 'next' : (monthStart < viewStart ? 'prev' : null);
+            selectedDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+            this.activeDate = new Date(selectedDate);
+            this.viewYear = selectedDate.getFullYear();
+            this.viewMonth = selectedDate.getMonth();
+            return direction;
+        },
+
+        /** Quiet select: range check, sets selectedDate + activeDate, does
+            NOT touch the view and does NOT re-render. Returns true/false.
+            (Desktop click only — a full re-render between the two clicks of
+            a dblclick would replace the clicked node and break the
+            confirm-on-dblclick contract, D2.) */
+        selectQuiet(date) {
+            if (!date || !isDateInRange(date.getFullYear(), date.getMonth(), date.getDate())) return false;
+            selectedDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+            this.activeDate = new Date(selectedDate);
+            return true;
+        },
+
+        /** Select the active cell (Enter path). Returns what select() returns. */
+        selectActive() {
+            return this.select(this.activeDate || selectedDate);
+        },
+
+        /** Resolve a grid keydown to an action. Pure: no DOM, no side effects.
+            Returns one of:
+              { action: 'move', days, months, years }   // arrows, PageUp/Down (+Shift = year)
+              { action: 'move-week', to: 'start'|'end' } // Home / End
+              { action: 'select' }                        // Space
+              { action: 'confirm' }                       // Enter
+              { action: 'none' }                          // anything else
+            ArrowLeft/Right = ±1 day, ArrowUp/Down = ±7 (grids are LTR in both
+            shells, D12). Home/End move to the start/end of the active cell's
+            week. Escape is NOT resolved here — the modal-level handlers own it. */
+        resolveKey(key, { shiftKey = false } = {}) {
+            switch (key) {
+                case 'ArrowLeft': return { action: 'move', days: -1, months: 0, years: 0 };
+                case 'ArrowRight': return { action: 'move', days: 1, months: 0, years: 0 };
+                case 'ArrowUp': return { action: 'move', days: -7, months: 0, years: 0 };
+                case 'ArrowDown': return { action: 'move', days: 7, months: 0, years: 0 };
+                case 'PageUp': return shiftKey
+                    ? { action: 'move', days: 0, months: 0, years: -1 }
+                    : { action: 'move', days: 0, months: -1, years: 0 };
+                case 'PageDown': return shiftKey
+                    ? { action: 'move', days: 0, months: 0, years: 1 }
+                    : { action: 'move', days: 0, months: 1, years: 0 };
+                case 'Home': return { action: 'move-week', to: 'start' };
+                case 'End': return { action: 'move-week', to: 'end' };
+                case ' ': return { action: 'select' };
+                case 'Enter': return { action: 'confirm' };
+                default: return { action: 'none' };
             }
-
-            // Tab focus trap
-            if (e.key === 'Tab') {
-                const focusables = Array.from(modalContent.querySelectorAll(focusableSelector)).filter(el => {
-                    return el.offsetParent !== null && !el.disabled && getComputedStyle(el).visibility !== 'hidden';
-                });
-                if (focusables.length === 0) return;
-
-                const first = focusables[0];
-                const last = focusables[focusables.length - 1];
-
-                if (e.shiftKey && document.activeElement === first) {
-                    e.preventDefault();
-                    last.focus();
-                } else if (!e.shiftKey && document.activeElement === last) {
-                    e.preventDefault();
-                    first.focus();
-                }
-            }
-        }, { signal });
-    }
-
-    function openDesktopCalendar(inputEl, lang, callback, options = {}) {
-        if (isPickerOpen) {
-            console.warn('DatePicker: Already open');
-            return;
-        }
-
-        currentLang = lang || 'en';
-        onConfirmCallback = callback;
-        launcherElement = resolveLauncherElement(inputEl, options);
-
-        // #3 & #4: Normalize constraints to midnight, support Date or string
-        minDate = normalizeConstraint(options.minDate);
-        maxDate = normalizeConstraint(options.maxDate);
-
-        let parsedDate = parseDDMMYYYYStrict(inputEl?.value);
-        selectedDate = parsedDate || new Date();
-        selectedDate = clampDateToRange(selectedDate);
-
-        desktopViewYear = selectedDate.getFullYear();
-        desktopViewMonth = selectedDate.getMonth();
-        desktopActiveCellDate = new Date(selectedDate);
-
-        if (!desktopModal) {
-            desktopModal = createDesktopCalendarModal();
-        } else {
-            // Update text for current language (keep LTR layout always)
-            document.getElementById('desktop-calendar-title').textContent = getTranslation('selectDate');
-            document.getElementById('desktop-cal-today').textContent = getTranslation('todayDate');
-            document.getElementById('desktop-cal-cancel').textContent = getTranslation('cancelDate');
-            document.getElementById('desktop-cal-confirm').textContent = getTranslation('confirmDate');
-            // Keep dir="ltr" for consistent layout
-        }
-
-        const inputField = document.getElementById('desktop-calendar-input');
-        // Set initial value as plain DD/MM/YYYY (initDateInput not yet called)
-        // but pre-populate dataset.iso so arrow keys work right after open.
-        inputField.value = formatDDMMYYYY(selectedDate);
-        {
-            const _y = selectedDate.getFullYear();
-            const _m = String(selectedDate.getMonth() + 1).padStart(2, '0');
-            const _d = String(selectedDate.getDate()).padStart(2, '0');
-            inputField.dataset.iso = `${_y}-${_m}-${_d}`;
-        }
-        document.getElementById('desktop-calendar-error').textContent = '';
-
-        renderDesktopCalendar(); // Initial render, no animation
-
-        desktopAbortController = new AbortController();
-        const signal = desktopAbortController.signal;
-
-        attachDesktopCalendarListeners(inputField, signal);
-
-        if (typeof ScrollLock !== 'undefined') ScrollLock.enable();
-        else document.body.classList.add('scroll-lock');
-
-        void desktopModal.offsetHeight;
-        desktopModal.classList.add('visible');
-        isPickerOpen = true;
-
-        requestAnimationFrame(() => {
-            try {
-                inputField.focus({ preventScroll: true });
-            } catch (_) {
-                inputField.focus();
-            }
-        });
-
-        if (typeof BackHandler !== 'undefined') {
-            BackHandler.push('date-picker', () => closeDesktopCalendar(false));
-        }
-
-        if (typeof haptic !== 'undefined') haptic('light');
-    }
+        },
+    };
 
     // ═══════════════════════════════════════════════════════════════════════════
     // MOBILE HYBRID PICKER (calendar grid + wheel) - called by openDatePicker
@@ -1900,17 +1292,8 @@
 
         let parsedDate = null;
         if (inputEl && inputEl.value) {
-            // Strip LRM marks before parsing (initDateInput decorates values with ‎ for RTL rendering)
-            const rawVal = inputEl.value.replace(/\u200E/g, '');
-            const parts = rawVal.split('/');
-            if (parts.length === 3) {
-                const d = Number.parseInt(parts[0], 10);
-                const m = Number.parseInt(parts[1], 10) - 1;
-                const y = Number.parseInt(parts[2], 10);
-                if (!Number.isNaN(d) && !Number.isNaN(m) && !Number.isNaN(y) && isValidDate(y, m, d)) {
-                    parsedDate = new Date(y, m, d);
-                }
-            }
+            // F12: parseDisplayDate validates (incl. rollover) itself.
+            parsedDate = parseDisplayDate(inputEl.value);
         }
 
         selectedDate = parsedDate || new Date();
@@ -1930,9 +1313,7 @@
         }
 
         // Hybrid picker setup: start on the calendar (or wheel if requested)
-        mobileViewYear = selectedDate.getFullYear();
-        mobileViewMonth = selectedDate.getMonth();
-        mobileActiveCellDate = new Date(selectedDate);
+        GridController.resetFrom(selectedDate);
 
         if (mobileCalAbort) mobileCalAbort.abort();
         mobileCalAbort = new AbortController();
@@ -1948,11 +1329,9 @@
 
         requestAnimationFrame(() => focusActiveMobileTarget());
 
-        if (typeof BackHandler !== 'undefined') {
-            BackHandler.push('date-picker', () => closePicker(false, true));
-        }
+        BackHandler.push('date-picker', () => closePicker(false, true));
 
-        if (typeof haptic !== 'undefined') haptic('light');
+        haptic('light');
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -1979,7 +1358,7 @@
             (forceMode !== 'mobile' && isPointerFine());
 
         if (useDesktop) {
-            openDesktopCalendar(inputEl, lang, callback, options);
+            DatePickerDesktop.open(inputEl, lang, callback, options);
         } else {
             openMobileHybridPicker(inputEl, lang, callback, options);
         }
@@ -2007,7 +1386,7 @@
             // Fix #4: Final safety clamp on confirm
             const finalDate = clampDateToRange(new Date(selectedDate));
             onConfirmCallback(finalDate);
-            if (typeof autoFitAllInputs === 'function') autoFitAllInputs();
+            autoFitAllInputs();
         } else if (onConfirmCallback) {
             onConfirmCallback(null);
         }
@@ -2020,15 +1399,69 @@
         maxDate = null;
 
         // Unregister from BackHandler
-        if (typeof BackHandler !== 'undefined') {
-            BackHandler.pop('date-picker');
-        }
+        BackHandler.pop('date-picker');
 
-        if (!skipHaptic && typeof haptic !== 'undefined') haptic('light');
+        if (!skipHaptic) haptic('light');
+    }
+
+    // Cross-file seam (Phase 4, v2.9.46): the desktop calendar shell lives in
+    // js/datepicker-desktop.js and reaches this file's state and helpers only
+    // through this context — the shared mutable picker state via the `state`
+    // accessors (the desktop shell reads/writes the same bindings the mobile
+    // shell uses), the helpers it calls by name, and GridController by
+    // reference (its methods close over this IIFE's state, so they keep working).
+    window.DatePickerDesktopContext = {
+        GridController,
+        trapTabKey,
+        getTranslation,
+        getMonthNames,
+        getDayNamesFull,
+        clampDateToRange,
+        isDateInRange,
+        resolveLauncherElement,
+        restoreFocusToLauncher,
+        YEAR_RANGE,
+        state: {
+            get selectedDate() { return selectedDate; },
+            set selectedDate(v) { selectedDate = v; },
+            get currentLang() { return currentLang; },
+            set currentLang(v) { currentLang = v; },
+            get minDate() { return minDate; },
+            set minDate(v) { minDate = v; },
+            get maxDate() { return maxDate; },
+            set maxDate(v) { maxDate = v; },
+            get onConfirmCallback() { return onConfirmCallback; },
+            set onConfirmCallback(v) { onConfirmCallback = v; },
+            get isPickerOpen() { return isPickerOpen; },
+            set isPickerOpen(v) { isPickerOpen = v; },
+            get launcherElement() { return launcherElement; },
+            set launcherElement(v) { launcherElement = v; },
+        },
+    };
+
+    /**
+     * Shared opener for a display+native date pair (v2.9.50, Phase 8):
+     * seeds the picked date into both fields and notifies native listeners,
+     * so the seven copy-paste call sites share one shape. Extra per-site
+     * work goes in onSelect; callers whose native field already has a
+     * 'change' listener (SS maturity/loan dates) pass no onSelect — the
+     * listener does their work. ES's old manual format (formatDisplayDate
+     * + formatISODate) is exactly what seedDateField writes, so it uses
+     * this too.
+     */
+    function openDatePickerFor(displayInput, nativeInput, lang, opts, onSelect) {
+        openDatePicker(displayInput, lang, (selectedDate) => {
+            if (selectedDate) {
+                seedDateField(selectedDate, nativeInput, displayInput);
+                if (nativeInput) nativeInput.dispatchEvent(new Event('change'));
+                if (typeof onSelect === 'function') onSelect(selectedDate);
+            }
+        }, opts);
     }
 
     // Expose globally
     window.openDatePicker = openDatePicker;
+    window.openDatePickerFor = openDatePickerFor;
     window.isDatePickerOpen = () => isPickerOpen;
 
 })();

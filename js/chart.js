@@ -112,10 +112,24 @@ function drawChart(principal, interest, lang, animate = true) {
     const pFrac = total > 0 ? P / total : 1;
     const iFrac = total > 0 ? I / total : 0;
 
-    const pPct = (pFrac * 100).toFixed(1) + '%';
-    const iPct = (iFrac * 100).toFixed(1) + '%';
-    const pAmt = new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US').format(Math.round(P));
-    const iAmt = new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US').format(Math.round(I));
+    // v2.9.23 (#15): keep cents — Math.round(P) dropped them, so the
+    // legend/centre disagreed with the summary by up to a pound. And
+    // the interest percentage is the complement of the principal
+    // percentage, so the two always sum to exactly 100.0 (each rounded
+    // independently they could sum to 99.9/100.1).
+    const fmtAmt = new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const pPctNum = Math.round(pFrac * 1000) / 10;
+    const iPctNum = Math.round((100 - pPctNum) * 10) / 10;
+    const pPct = pPctNum.toFixed(1) + '%';
+    const iPct = iPctNum.toFixed(1) + '%';
+    const pAmt = fmtAmt.format(P);
+    const iAmt = fmtAmt.format(I);
+    const tAmt = fmtAmt.format(total);
+    const tLabel = t(lang, 'totalSumLabel') || (lang === 'ar' ? '\u0625\u062c\u0645\u0627\u0644\u064a \u0627\u0644\u062f\u0641\u0639\u0627\u062a' : 'Total Payment');
+    // v2.9.56: the centre shows an amount now, not a percentage. The donut
+    // hole is 112/200 of the visual (~83px at the 148px mobile size), so a
+    // 10+ char amount needs the smaller size to fit without touching the ring.
+    const valLong = Math.max(tAmt.length, pAmt.length, iAmt.length) > 9;
 
     const pLabel = t(lang, 'chartLabelPrincipal') || (lang === 'ar' ? 'أصل القرض' : 'Principal');
     const iLabel = t(lang, 'chartLabelInterest') || (lang === 'ar' ? 'الفوائد الإجمالية' : 'Interest');
@@ -147,7 +161,7 @@ function drawChart(principal, interest, lang, animate = true) {
 
     const initialPD = animate ? '' : pPathFinal;
     const initialID = animate ? '' : iPathFinal;
-    const initialVal = animate ? '0.0%' : pPct;
+    const initialVal = animate ? fmtAmt.format(0) : tAmt;
 
     const uid = 'd_' + Math.random().toString(36).substr(2, 6);
 
@@ -179,8 +193,9 @@ function drawChart(principal, interest, lang, animate = true) {
                 </svg>
                 <!-- Center Metric HUD -->
                 <div id="${uid}_center" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
-                    <span id="${uid}_clabel" class="text-[10px] sm:text-xs uppercase tracking-wider font-semibold text-gray-500 dark:text-gray-400">${pLabel}</span>
-                    <span id="${uid}_cval" class="text-lg sm:text-2xl font-black text-gray-900 dark:text-gray-100 font-mono">${initialVal}</span>
+                    <span id="${uid}_clabel" class="text-[10px] sm:text-xs uppercase tracking-wider font-semibold text-gray-500 dark:text-gray-400">${tLabel}</span>
+                    <span id="${uid}_cval" class="donut-center-val${valLong ? ' donut-center-val--long' : ''} font-black text-gray-900 dark:text-gray-100">${initialVal}</span>
+                    <span id="${uid}_csub" class="text-[10px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400"></span>
                 </div>
             </div>
 
@@ -191,7 +206,7 @@ function drawChart(principal, interest, lang, animate = true) {
                     <span class="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-[4px] sm:rounded-[5px] shadow-sm flex-shrink-0 group-hover:scale-110 transition-transform" style="background-color: #3b82f6;"></span>
                     <div class="flex flex-col min-w-0 flex-1">
                         <span class="text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-200 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">${pLabel}</span>
-                        <div class="text-xs sm:text-sm font-bold text-gray-900 dark:text-gray-100 font-mono" dir="ltr">${pPct} <span class="font-normal text-gray-500 dark:text-gray-400 text-[10px] sm:text-xs truncate">(${pAmt})</span></div>
+                        <div class="text-xs sm:text-sm font-bold text-gray-900 dark:text-gray-100"><span dir="ltr">${pPct} <span class="font-normal text-gray-500 dark:text-gray-400 text-[10px] sm:text-xs truncate">(${pAmt})</span></span></div>
                     </div>
                 </div>
 
@@ -201,7 +216,7 @@ function drawChart(principal, interest, lang, animate = true) {
                     <span class="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-[4px] sm:rounded-[5px] shadow-sm flex-shrink-0 group-hover:scale-110 transition-transform" style="background-color: #ef4444;"></span>
                     <div class="flex flex-col min-w-0 flex-1">
                         <span class="text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-200 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors truncate">${iLabel}</span>
-                        <div class="text-xs sm:text-sm font-bold text-gray-900 dark:text-gray-100 font-mono" dir="ltr">${iPct} <span class="font-normal text-gray-500 dark:text-gray-400 text-[10px] sm:text-xs truncate">(${iAmt})</span></div>
+                        <div class="text-xs sm:text-sm font-bold text-gray-900 dark:text-gray-100"><span dir="ltr">${iPct} <span class="font-normal text-gray-500 dark:text-gray-400 text-[10px] sm:text-xs truncate">(${iAmt})</span></span></div>
                     </div>
                 </div>
                 ` : ''}
@@ -215,6 +230,7 @@ function drawChart(principal, interest, lang, animate = true) {
     const li = document.getElementById(`${uid}_leg_i`);
     const cl = document.getElementById(`${uid}_clabel`);
     const cv = document.getElementById(`${uid}_cval`);
+    const cs = document.getElementById(`${uid}_csub`);
 
     let animFrameId = null;
     let observer = null;
@@ -238,7 +254,6 @@ function drawChart(principal, interest, lang, animate = true) {
             observer.disconnect();
             observer = null;
         }
-        window.removeEventListener('scroll', checkInView);
         if (safetyTimer) {
             clearTimeout(safetyTimer);
             safetyTimer = null;
@@ -247,7 +262,7 @@ function drawChart(principal, interest, lang, animate = true) {
         if (!animate || prefersReducedMotion) {
             if (sp) sp.setAttribute('d', pPathFinal);
             if (si && iFrac > 0) si.setAttribute('d', iPathFinal);
-            if (cv) cv.textContent = pPct;
+            if (cv) cv.textContent = tAmt;
             return;
         }
 
@@ -261,8 +276,15 @@ function drawChart(principal, interest, lang, animate = true) {
             // Ease-out cubic: 1 - (1 - t)^3
             const progress = 1 - Math.pow(1 - rawProgress, 3);
 
-            const currEndP = startP + (endP - startP) * progress;
-            const currEndI = startI + (endI - startI) * progress;
+            // v2.9.28 (§2.1): one shared sweep angle for both slices.
+            // Each slice used to grow from its own start, so the interest
+            // slice began at the FINAL principal angle while the principal
+            // was still growing — a gap of pAngle * (1 - progress) opened
+            // mid-sweep. Now the interest slice stays empty until the sweep
+            // passes endP, then grows from zero there.
+            const sweepEnd = startP + 2 * Math.PI * progress;
+            const currEndP = Math.min(sweepEnd, endP);
+            const currEndI = Math.min(sweepEnd, endI);
 
             if (sp) {
                 sp.setAttribute('d', _describeDonutSegment(100, 100, 56, 88, startP, currEndP, gapW));
@@ -271,7 +293,7 @@ function drawChart(principal, interest, lang, animate = true) {
                 si.setAttribute('d', _describeDonutSegment(100, 100, 56, 88, startI, currEndI, gapW));
             }
             if (cv) {
-                cv.textContent = (progress * pFrac * 100).toFixed(1) + '%';
+                cv.textContent = fmtAmt.format(progress * total);
             }
 
             if (rawProgress < 1) {
@@ -279,7 +301,7 @@ function drawChart(principal, interest, lang, animate = true) {
             } else {
                 if (sp) sp.setAttribute('d', pPathFinal);
                 if (si && iFrac > 0) si.setAttribute('d', iPathFinal);
-                if (cv) cv.textContent = pPct;
+                if (cv) cv.textContent = tAmt;
             }
         }
         animFrameId = requestAnimationFrame(step);
@@ -308,8 +330,9 @@ function drawChart(principal, interest, lang, animate = true) {
                 observer.observe(container);
             }
 
-            window.addEventListener('scroll', checkInView, { passive: true });
-
+            // v2.9.28 (§2.2): no scroll listener — the observer and the
+            // safety timer below are the triggers (the immediate
+            // checkInView() above covers the already-in-view case).
             // Fallback safety timer: ensures animation runs even if observer is throttled or delayed
             safetyTimer = setTimeout(() => {
                 if (!animStarted) startAnimation();
@@ -336,7 +359,8 @@ function drawChart(principal, interest, lang, animate = true) {
                 si.style.opacity = '0.35';
             }
             if (cl) cl.textContent = pLabel;
-            if (cv) cv.textContent = pPct;
+            if (cv) cv.textContent = pAmt;
+            if (cs) cs.textContent = pPct;
             lp?.classList.add('bg-blue-50', 'dark:bg-blue-900/20');
             li?.classList.remove('bg-red-50', 'dark:bg-red-900/20');
         } else if (target === 'i' && si) {
@@ -353,7 +377,8 @@ function drawChart(principal, interest, lang, animate = true) {
                 sp.style.opacity = '0.35';
             }
             if (cl) cl.textContent = iLabel;
-            if (cv) cv.textContent = iPct;
+            if (cv) cv.textContent = iAmt;
+            if (cs) cs.textContent = iPct;
             li?.classList.add('bg-red-50', 'dark:bg-red-900/20');
             lp?.classList.remove('bg-blue-50', 'dark:bg-blue-900/20');
         }
@@ -372,8 +397,9 @@ function drawChart(principal, interest, lang, animate = true) {
             si.style.filter = '';
             si.style.opacity = '1';
         }
-        if (cl) cl.textContent = pLabel;
-        if (cv) cv.textContent = pPct;
+        if (cl) cl.textContent = tLabel;
+        if (cv) cv.textContent = tAmt;
+        if (cs) cs.textContent = '';
         lp?.classList.remove('bg-blue-50', 'dark:bg-blue-900/20');
         li?.classList.remove('bg-red-50', 'dark:bg-red-900/20');
     }
@@ -386,7 +412,6 @@ function drawChart(principal, interest, lang, animate = true) {
         hitP.onmouseleave = clearHover;
     }
     if (sp) {
-        sp.onmouseenter = () => setHover('p');
         sp.onmouseleave = clearHover;
     }
     if (lp) {
@@ -399,7 +424,6 @@ function drawChart(principal, interest, lang, animate = true) {
         hitI.onmouseleave = clearHover;
     }
     if (si) {
-        si.onmouseenter = () => setHover('i');
         si.onmouseleave = clearHover;
     }
     if (li) {
@@ -421,8 +445,7 @@ function drawChart(principal, interest, lang, animate = true) {
                 observer.disconnect();
                 observer = null;
             }
-            window.removeEventListener('scroll', checkInView);
-            if (safetyTimer) {
+                if (safetyTimer) {
                 clearTimeout(safetyTimer);
                 safetyTimer = null;
             }

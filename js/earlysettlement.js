@@ -19,26 +19,25 @@
  * @returns {{ startDate: Date, endDate: Date }|null}
  */
 function getLoanPeriod() {
-    if (!_esAppState || !_esAppState.schedule || _esAppState.schedule.length === 0) {
+    if (!_esAppState || !_esAppState.schedule || !_esAppState.schedule.rows || _esAppState.schedule.rows.length === 0) {
         return null;
     }
-    const schedule = _esAppState.schedule;
+    const schedule = _esAppState.schedule.rows;
     let startDate = null;
 
     // 1. Try reading start date from start-date-native or AppState.lastRes
     const startNative = document.getElementById('start-date-native');
     if (startNative && startNative.value) {
-        const parts = startNative.value.split('-').map(Number);
-        if (parts.length === 3) startDate = new Date(parts[0], parts[1] - 1, parts[2]);
+        startDate = parseISODate(startNative.value);
     } else if (_esAppState.lastRes && _esAppState.lastRes.startDate) {
-        const parts = _esAppState.lastRes.startDate.split('-').map(Number);
-        if (parts.length === 3) startDate = new Date(parts[0], parts[1] - 1, parts[2]);
+        startDate = parseISODate(_esAppState.lastRes.startDate);
     }
 
     if (!startDate && schedule[0]?.rawDate) {
         const freq = _esAppState.lastRes?.freq || 1;
-        startDate = new Date(schedule[0].rawDate);
-        startDate.setMonth(startDate.getMonth() - freq);
+        // v2.9.17 (#23): addMonthsClamped, not raw setMonth — a 31 Mar
+        // first installment minus 1 month is 28 Feb, not 3 Mar.
+        startDate = addMonthsClamped(new Date(schedule[0].rawDate), -freq);
     }
 
     const firstInstallmentDate = schedule[0]?.rawDate || null;
@@ -47,13 +46,7 @@ function getLoanPeriod() {
     return { startDate, firstInstallmentDate, endDate };
 }
 
-function dateToISOString(d) {
-    if (!d || !(d instanceof Date) || Number.isNaN(d.getTime())) return '';
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-}
+
 
 /**
  * Configure settlement date input min/max constraints and default values based on loan period.
@@ -68,11 +61,11 @@ function syncEarlySettlementConstraints() {
     if (!period || !period.firstInstallmentDate) return;
 
     // Banking regulation constraint: Earliest permitted settlement date is first installment maturity
-    const minISO = dateToISOString(period.firstInstallmentDate);
+    const minISO = formatISODate(period.firstInstallmentDate);
     // Early settlement must occur before final installment maturity
     const maxSettlementDate = new Date(period.endDate.getFullYear(), period.endDate.getMonth(), period.endDate.getDate() - 1);
     const validMax = maxSettlementDate >= period.firstInstallmentDate ? maxSettlementDate : period.firstInstallmentDate;
-    const endISO = dateToISOString(validMax);
+    const endISO = formatISODate(validMax);
 
     settlementDateNative.min = minISO;
     settlementDateNative.max = endISO;
@@ -82,13 +75,13 @@ function syncEarlySettlementConstraints() {
     const curVal = settlementDateNative.value;
     if (!curVal || curVal < minISO || curVal > endISO) {
         const today = new Date();
-        const todayISO = dateToISOString(today);
+        const todayISO = formatISODate(today);
         let defaultDate = today;
         if (todayISO < minISO || todayISO > endISO) {
             defaultDate = period.firstInstallmentDate;
         }
 
-        settlementDateNative.value = dateToISOString(defaultDate);
+        settlementDateNative.value = formatISODate(defaultDate);
         if (settlementDateDisplay && typeof _esFormatDate === 'function') {
             settlementDateDisplay.value = _esFormatDate(defaultDate);
             settlementDateDisplay.dataset.iso = settlementDateNative.value;
@@ -96,7 +89,6 @@ function syncEarlySettlementConstraints() {
         }
     }
 }
-window.syncEarlySettlementConstraints = syncEarlySettlementConstraints;
 
 /**
  * Initialize early settlement mode: wire toggle, date picker, fee input,
@@ -122,7 +114,7 @@ function initEarlySettlement(appState, formInputs, animateToggleBounce, formatDa
     // --- Toggle expand/collapse ---
     if (earlySettlementToggle && earlySettlementSection) {
         earlySettlementToggle.addEventListener('change', (e) => {
-            if (typeof haptic !== 'undefined') haptic('medium');
+            haptic('medium');
             animateToggleBounce(e.target);
 
             if (e.target.checked) {
@@ -148,37 +140,26 @@ function initEarlySettlement(appState, formInputs, animateToggleBounce, formatDa
     if (settlementDateDisplay && settlementDateNative) {
         syncEarlySettlementConstraints();
 
-        if (typeof initDateInput === 'function') {
-            initDateInput(settlementDateDisplay, settlementDateNative);
-        }
+        initDateInput(settlementDateDisplay, settlementDateNative);
 
         // Date picker button
         if (settlementDatePickerBtn) {
             settlementDatePickerBtn.addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (typeof haptic !== 'undefined') haptic('light');
+                haptic('light');
                 const period = getLoanPeriod();
                 const options = { launcher: settlementDatePickerBtn };
                 if (period) {
-                    options.minDate = period.startDate;
+                    // v2.9.17 (#22): the earliest settlement is the first
+                    // installment (M1), not the loan start — the picker
+                    // must not offer dates the calculator then rejects
+                    // as pre-M1.
+                    options.minDate = period.firstInstallmentDate;
                     const maxSettlementDate = new Date(period.endDate.getFullYear(), period.endDate.getMonth(), period.endDate.getDate() - 1);
                     options.maxDate = maxSettlementDate >= period.startDate ? maxSettlementDate : period.endDate;
                 }
-                if (typeof openDatePicker === 'function') {
-                    openDatePicker(settlementDateDisplay, _esAppState?.lang || 'en', (selectedDate) => {
-                        if (selectedDate) {
-                            settlementDateDisplay.value = formatDateFn(selectedDate);
-                            const y = selectedDate.getFullYear();
-                            const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
-                            const d = String(selectedDate.getDate()).padStart(2, '0');
-                            settlementDateNative.value = `${y}-${m}-${d}`;
-                            settlementDateNative.dispatchEvent(new Event('change'));
-                        }
-                    }, options);
-                } else {
-                    settlementDateNative.showPicker();
-                }
+                openDatePickerFor(settlementDateDisplay, settlementDateNative, _esAppState?.lang || 'en', options);
             });
         }
 
@@ -186,7 +167,7 @@ function initEarlySettlement(appState, formInputs, animateToggleBounce, formatDa
         const esCalcBtn = document.getElementById('early-settlement-calc-btn');
         if (esCalcBtn) {
             esCalcBtn.addEventListener('click', () => {
-                if (typeof haptic !== 'undefined') haptic('light');
+                haptic('light');
                 if (earlySettlementToggle?.checked) updateEarlySettlement(true);
             });
         }
@@ -195,9 +176,9 @@ function initEarlySettlement(appState, formInputs, animateToggleBounce, formatDa
         const esResetBtn = document.getElementById('early-settlement-reset-btn');
         if (esResetBtn) {
             esResetBtn.addEventListener('click', () => {
-                if (typeof haptic !== 'undefined') haptic('medium');
+                haptic('medium');
                 resetEarlySettlement(true);
-                if (typeof showToast === 'function' && _esAppState) {
+                if (_esAppState) {
                     showToast(t(_esAppState.lang, 'toastSectionReset'));
                 }
             });
@@ -207,13 +188,13 @@ function initEarlySettlement(appState, formInputs, animateToggleBounce, formatDa
     // --- Settlement fee input handler - with max 100% validation ---
     if (settlementFeeInput) {
         settlementFeeInput.addEventListener('input', () => {
-            if (typeof validateRateInput === 'function') validateRateInput(settlementFeeInput);
+            validateRateInput(settlementFeeInput);
             const val = parseFloat(settlementFeeInput.value);
-            if (!isNaN(val) && val > 100) settlementFeeInput.parentElement.classList.add('error-state');
+            if (!isNaN(val) && (val > 100 || val < 0)) settlementFeeInput.parentElement.classList.add('error-state');
             else settlementFeeInput.parentElement.classList.remove('error-state');
         });
         settlementFeeInput.addEventListener('blur', () => {
-            if (typeof formatRateInputBlur === 'function') formatRateInputBlur(settlementFeeInput);
+            formatRateInputBlur(settlementFeeInput);
         });
     }
 }
@@ -236,9 +217,8 @@ function updateEarlySettlement(showError = false) {
     if (showError && errorEl) errorEl.classList.add('hidden'); // Reset error state
 
     // 1. Check if we have a valid main loan calculation (schedule exists)
-    if (!_esAppState.schedule || _esAppState.schedule.length === 0) {
-        resultsPanel.classList.add('opacity-0', 'max-h-0');
-        resultsPanel.classList.remove('opacity-100', 'max-h-96', 'hidden');
+    if (!_esAppState.schedule || !_esAppState.schedule.rows || _esAppState.schedule.rows.length === 0) {
+        setPanelVisible(resultsPanel, false);
         if (errorEl && showError) {
             // Show specific 'Loan not calculated' error
             errorEl.textContent = t(_esAppState.lang, 'errorLoanNotCalculated');
@@ -251,8 +231,7 @@ function updateEarlySettlement(showError = false) {
     // Fees must be filled (can be 0, but not empty)
     const feeVal = settlementFeeInput?.value.trim();
     if (!settlementDateNative?.value || feeVal === '' || feeVal === undefined) {
-        resultsPanel.classList.add('opacity-0', 'max-h-0');
-        resultsPanel.classList.remove('opacity-100', 'max-h-96', 'hidden');
+        setPanelVisible(resultsPanel, false);
         if (errorEl && showError) {
             // Show standard 'Check inputs' error
             errorEl.textContent = t(_esAppState.lang, 'errorCheckInputs');
@@ -263,20 +242,18 @@ function updateEarlySettlement(showError = false) {
 
     if (errorEl) errorEl.classList.add('hidden');
 
-    const [y, m, d] = settlementDateNative.value.split('-').map(Number);
-    const settlementDate = new Date(y, m - 1, d);
+    const settlementDate = parseISODate(settlementDateNative.value);
+    if (!settlementDate) return;
 
     // 3. Validate settlement date: strictly on or after first installment (M1) and before maturity
     const period = getLoanPeriod();
     if (period) {
-        const toDateNum = (dt) => dt.getFullYear() * 10000 + (dt.getMonth() + 1) * 100 + dt.getDate();
-        const sNum = toDateNum(settlementDate);
-        const m1Num = period.firstInstallmentDate ? toDateNum(period.firstInstallmentDate) : toDateNum(period.startDate);
-        const endNum = toDateNum(period.endDate);
+        const sNum = dateNum(settlementDate);
+        const m1Num = period.firstInstallmentDate ? dateNum(period.firstInstallmentDate) : dateNum(period.startDate);
+        const endNum = dateNum(period.endDate);
 
         if (sNum < m1Num) {
-            resultsPanel.classList.add('opacity-0', 'max-h-0');
-            resultsPanel.classList.remove('opacity-100', 'max-h-96', 'hidden');
+            setPanelVisible(resultsPanel, false);
             if (errorEl && showError) {
                 errorEl.textContent = t(_esAppState.lang, 'errorSettlementPreM1Prohibited');
                 errorEl.classList.remove('hidden');
@@ -285,8 +262,7 @@ function updateEarlySettlement(showError = false) {
         }
 
         if (sNum >= endNum) {
-            resultsPanel.classList.add('opacity-0', 'max-h-0');
-            resultsPanel.classList.remove('opacity-100', 'max-h-96', 'hidden');
+            setPanelVisible(resultsPanel, false);
             if (errorEl && showError) {
                 errorEl.textContent = t(_esAppState.lang, 'errorSettlementDateOutOfRange');
                 errorEl.classList.remove('hidden');
@@ -306,18 +282,18 @@ function updateEarlySettlement(showError = false) {
     const stampRate = parseFloat((stampRateInput?.value || '0').replace(/,/g, '')) || 0;
 
     // Calculate
-    if (typeof calculateEarlySettlement !== 'function') {
-        console.error('calculateEarlySettlement not found');
-        return;
-    }
 
-    const result = calculateEarlySettlement(_esAppState.schedule, settlementDate, feePercentage, annualRate, stampRate, period ? period.startDate : null);
+
+    // v2.9.19 (F2): pass the frequency explicitly (lastRes carries it).
+    const freq = (_esAppState && _esAppState.lastRes && _esAppState.lastRes.freq) || 1;
+    const result = calculateEarlySettlement(_esAppState.schedule.rows, settlementDate, feePercentage, annualRate, stampRate, period ? period.startDate : null, freq);
 
     if (!result.valid) {
-        resultsPanel.classList.add('opacity-0', 'max-h-0');
-        resultsPanel.classList.remove('opacity-100', 'max-h-96', 'hidden');
+        setPanelVisible(resultsPanel, false);
         if (errorEl && showError) {
-            const errKey = result.error === 'pre_m1_prohibited' ? 'errorSettlementPreM1Prohibited' : 'errorSettlementDateOutOfRange';
+            const errKey = result.error === 'pre_m1_prohibited' ? 'errorSettlementPreM1Prohibited'
+                : result.error === 'invalid_fee' ? 'errorSettlementFeeInvalid'
+                : 'errorSettlementDateOutOfRange';
             errorEl.textContent = t(_esAppState.lang, errKey);
             errorEl.classList.remove('hidden');
         }
@@ -325,8 +301,7 @@ function updateEarlySettlement(showError = false) {
     }
 
     // Update UI - animate in
-    resultsPanel.classList.remove('opacity-0', 'max-h-0', 'hidden');
-    resultsPanel.classList.add('opacity-100', 'max-h-96');
+    setPanelVisible(resultsPanel, true);
 
     // Last paid installment
     const lastPaidEl = document.getElementById('settlement-last-paid');
@@ -392,38 +367,6 @@ function updateEarlySettlement(showError = false) {
  * Show subsidiary error messages when main calculation fails.
  * Called from appCalculate() on error path.
  */
-function updateSubsidiaryErrors() {
-    // 1. Early Settlement Error
-    const esToggle = document.getElementById('early-settlement-toggle');
-    const esResults = document.getElementById('settlement-results');
-    const esError = document.getElementById('error-early-settlement');
-
-    if (esToggle && esToggle.checked) {
-        if (esResults) {
-            esResults.classList.add('opacity-0', 'max-h-0');
-            esResults.classList.remove('opacity-100', 'max-h-96', 'hidden');
-        }
-        if (esError) esError.classList.remove('hidden');
-    } else {
-        if (esError) esError.classList.add('hidden');
-    }
-
-    // 2. Self-Sufficient Error
-    const ssToggle = document.getElementById('self-sufficient-toggle');
-    const ssResults = document.getElementById('self-sufficient-results');
-    const ssError = document.getElementById('error-self-sufficient');
-
-    if (ssToggle && ssToggle.checked) {
-        if (ssResults) {
-            ssResults.classList.add('opacity-0');
-            ssResults.classList.remove('opacity-100');
-            ssResults.style.maxHeight = '0';
-        }
-        if (ssError) ssError.classList.remove('hidden');
-    } else {
-        if (ssError) ssError.classList.add('hidden');
-    }
-}
 
 /**
  * Reset early settlement fields and UI to default state.
@@ -449,11 +392,8 @@ function resetEarlySettlement(keepExpanded = false) {
     const settlementDateNative = document.getElementById('settlement-date-native');
     if (settlementDateDisplay && settlementDateNative) {
         const today = new Date();
-        const y = today.getFullYear();
-        const m = String(today.getMonth() + 1).padStart(2, '0');
-        const d = String(today.getDate()).padStart(2, '0');
-        settlementDateNative.value = `${y}-${m}-${d}`;
-        settlementDateDisplay.value = typeof _esFormatDate === 'function' ? _esFormatDate(today) : `${d}/${m}/${y}`;
+        settlementDateNative.value = formatISODate(today);
+        settlementDateDisplay.value = typeof _esFormatDate === 'function' ? _esFormatDate(today) : formatDisplayDate(today);
         settlementDateDisplay.classList.remove('text-red-500');
         delete settlementDateDisplay.dataset.errorKey;
         settlementDateNative.removeAttribute('min');
@@ -463,8 +403,7 @@ function resetEarlySettlement(keepExpanded = false) {
 
     const resultsPanel = document.getElementById('settlement-results');
     if (resultsPanel) {
-        resultsPanel.classList.add('opacity-0', 'max-h-0');
-        resultsPanel.classList.remove('opacity-100', 'max-h-96', 'hidden');
+        setPanelVisible(resultsPanel, false);
     }
 
     const errorEl = document.getElementById('error-early-settlement');
@@ -506,7 +445,7 @@ function setEarlySettlementState(state) {
     if (feeInput) feeInput.value = state.fee || '';
     if (state.dateISO && dateNative) {
         dateNative.value = state.dateISO;
-        const parsed = _esParseDate(state.dateISO);
+        const parsed = parseISODate(state.dateISO);
         if (parsed && dateDisplay) {
             dateDisplay.value = typeof _esFormatDate === 'function' ? _esFormatDate(parsed) : state.dateISO;
             dateDisplay.classList.remove('text-red-500');
@@ -523,8 +462,6 @@ function setEarlySettlementState(state) {
     if (state.enabled && (state.fee || state.dateISO)) {
         updateEarlySettlement(false);
     } else if (!state.enabled) {
-        document.getElementById('early-settlement-result-box')?.classList.add('hidden');
-        document.getElementById('early-settlement-error')?.classList.add('hidden');
     }
 }
 
@@ -532,7 +469,6 @@ function setEarlySettlementState(state) {
     window.syncEarlySettlementConstraints = syncEarlySettlementConstraints;
     window.initEarlySettlement = initEarlySettlement;
     window.updateEarlySettlement = updateEarlySettlement;
-    window.updateSubsidiaryErrors = updateSubsidiaryErrors;
     window.resetEarlySettlement = resetEarlySettlement;
     window.getEarlySettlementState = getEarlySettlementState;
     window.setEarlySettlementState = setEarlySettlementState;
@@ -541,7 +477,6 @@ function setEarlySettlementState(state) {
         init: initEarlySettlement,
         update: updateEarlySettlement,
         syncConstraints: syncEarlySettlementConstraints,
-        updateSubsidiaryErrors: updateSubsidiaryErrors,
         reset: resetEarlySettlement,
         getState: getEarlySettlementState,
         setState: setEarlySettlementState

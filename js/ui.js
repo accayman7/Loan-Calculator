@@ -16,15 +16,24 @@ if (typeof t !== 'function') {
     };
 }
 
-let chartInst = null;
-let modalTimer = null;
+// v2.9.18 (#26): the stray `let chartInst = null` is deleted. The real
+// chart instance lives inside chart.js's IIFE and is reached via
+// ChartEngine.getInstance(); this null shadowed it, so app.js's destroy
+// never ran.
 let toastTimer = null;
+// v2.9.18 (#27): the pending "hide the toast" timer. hideToast's 300ms
+// timeout used to be untracked, so it could hide a freshly shown toast.
+let toastHideTimer = null;
 
 // Debug mode flag - set to true during development
 const DEBUG_MODE = false;
 
 // Flag to prevent double reloads
 let isReloading = false;
+
+// v2.10.3: the SW registration, kept so the periodic + foreground
+// checks and the manual About check can call registration.update().
+let swRegistration = null;
 
 function initPWA() {
     if ('serviceWorker' in navigator) {
@@ -44,6 +53,11 @@ function initPWA() {
                         });
                     }
                 });
+
+                // v2.10.3: keep the registration for the periodic +
+                // foreground checks and the manual About check.
+                swRegistration = reg;
+                startPeriodicUpdateCheck();
             })
             .catch(err => { if (DEBUG_MODE) console.warn('SW registration failed:', err); });
 
@@ -55,6 +69,76 @@ function initPWA() {
                 window.location.reload();
             }
         });
+    }
+}
+
+// v2.10.3: update detection while the app stays open. Before this,
+// initPWA registered the worker once per load and only the browser's
+// own (up-to-24h, navigation-time) check could find a new version —
+// a PWA left open never saw one, and there was no manual check.
+// (a) every 60 minutes, (b) whenever the tab comes back to the
+// foreground. Both are silent: if a new worker is found, the
+// updatefound listener above shows the update banner; nothing is
+// reported when there is nothing new.
+let swUpdateTimer = null;
+function startPeriodicUpdateCheck() {
+    if (swUpdateTimer !== null) return;
+    swUpdateTimer = setInterval(() => { refreshServiceWorker(); }, 60 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refreshServiceWorker();
+    });
+}
+function refreshServiceWorker() {
+    if (!swRegistration || typeof swRegistration.update !== 'function') return;
+    swRegistration.update().catch(() => {});
+}
+
+// v2.10.3: manual update check (About modal -> "Check for Updates").
+// Calls registration.update() and reports honestly in the modal's
+// #update-status line: "checking" while it runs (the button also
+// spins), "a new version is available" when a new worker is found
+// (the update banner appears too), "you're on the latest version"
+// only when the check actually ran and found nothing. file:// has no
+// service worker at all, so there the status says the check isn't
+// available instead of claiming anything.
+async function checkForAppUpdate(regOverride) {
+    const statusEl = document.getElementById('update-status');
+    const btn = document.getElementById('force-update-btn');
+    const lang = document.documentElement.lang || 'en';
+    const setStatus = (key) => {
+        const msg = t(lang, key);
+        if (statusEl) statusEl.textContent = msg;
+    };
+    if (!navigator.onLine) { setStatus('updateOffline'); return 'offline'; }
+    const reg = regOverride || swRegistration;
+    if (!reg || typeof reg.update !== 'function') { setStatus('updateUnavailable'); return 'unavailable'; }
+    setStatus('updateCheck');
+    const icon = btn ? btn.querySelector('svg') : null;
+    if (icon) icon.classList.add('spin-icon');
+    if (btn) btn.disabled = true;
+    let found = false;
+    const onFound = () => { found = true; };
+    if (typeof reg.addEventListener === 'function') reg.addEventListener('updatefound', onFound);
+    try {
+        if (reg.waiting) found = true;
+        await reg.update();
+        // updatefound fires asynchronously; give the new worker a short
+        // grace window to appear before reporting "latest".
+        await new Promise(r => setTimeout(r, 1500));
+        if (found || reg.installing || reg.waiting) {
+            setStatus('updateAvailable');
+            return 'available';
+        }
+        setStatus('updateLatest');
+        return 'latest';
+    } catch (err) {
+        if (DEBUG_MODE) console.warn('[PWA] update check failed:', err);
+        setStatus('updateFail');
+        return 'failed';
+    } finally {
+        if (icon) icon.classList.remove('spin-icon');
+        if (btn) btn.disabled = false;
+        if (typeof reg.removeEventListener === 'function') reg.removeEventListener('updatefound', onFound);
     }
 }
 
@@ -84,22 +168,32 @@ function showUpdateBanner() {
     document.body.appendChild(banner);
 
     document.getElementById('update-refresh-btn').addEventListener('click', () => {
-        // Skip waiting on new SW and reload
-        if (navigator.serviceWorker.controller) {
-            navigator.serviceWorker.ready.then(reg => {
+        // v2.9.20 (#37): reload ONLY after controllerchange fires — the
+        // old code reloaded on a 500ms timer regardless, so if the
+        // SKIP_WAITING message was dropped the reload re-served the old
+        // waiting worker and the banner looped forever. The
+        // controllerchange listener (above) already reloads when the new
+        // worker takes over. The fallback below RE-POSTS the message
+        // instead of reloading blindly, and logs when there is no
+        // waiting worker to tell.
+        const postSkipWaiting = () => {
+            if (!navigator.serviceWorker.controller) return false;
+            return navigator.serviceWorker.ready.then(reg => {
                 if (reg.waiting) {
                     reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                    return true;
                 }
+                console.warn('[PWA] Refresh clicked but no waiting worker found — already up to date?');
+                return false;
             });
-        }
-        // Reload after short delay to allow message to be processed
-        // (Fallback if controllerchange doesn't fire fast enough)
+        };
+        postSkipWaiting();
+        // If the new worker has not taken over after 3s, the message
+        // was probably dropped — post it once more. Never reload here:
+        // a reload before controllerchange just re-serves the old code.
         setTimeout(() => {
-            if (!isReloading) {
-                isReloading = true;
-                window.location.reload();
-            }
-        }, 500);
+            if (!isReloading) postSkipWaiting();
+        }, 3000);
     });
 }
 
@@ -133,62 +227,20 @@ function initOfflineIndicator() {
  * 
  * Usage: haptic('success') or haptic() for default light tap
  * Check support: haptic.isSupported
- * Check tier: haptic.tier ('premium' | 'standard')
  */
 const haptic = (() => {
     const isSupported = 'vibrate' in navigator;
 
-    // Device capability detection heuristics
-    const detectTier = () => {
-        if (!isSupported) return 'none';
-
-        const ua = navigator.userAgent.toLowerCase();
-
-        // Premium tier: Devices with Linear Resonant Actuators (LRA)
-        // - iPhones (Taptic Engine since iPhone 7)
-        // - Samsung Galaxy S/Note/Z series (since S8)
-        // - Google Pixel (since Pixel 2)
-        // - OnePlus flagships
-        const premiumPatterns = [
-            /iphone/,                           // All iPhones have Taptic Engine
-            /ipad/,                             // iPads too
-            /galaxy\s*(s[89]|s1\d|s2\d|note|z)/,// Samsung flagships
-            /pixel\s*[2-9]/,                    // Google Pixel 2+
-            /oneplus/,                          // OnePlus devices
-            /huawei\s*(p[234]\d|mate)/,         // Huawei flagships
-            /xiaomi\s*(mi\s*1[0-9]|12|13|14)/,  // Xiaomi flagships
-        ];
-
-        for (const pattern of premiumPatterns) {
-            if (pattern.test(ua)) return 'premium';
-        }
-
-        // Check for high-end indicators
-        const hasHighMemory = navigator.deviceMemory && navigator.deviceMemory >= 6;
-        const hasManyCores = navigator.hardwareConcurrency && navigator.hardwareConcurrency >= 6;
-
-        if (hasHighMemory && hasManyCores) return 'premium';
-
-        return 'standard'; // Budget/mid-range devices with ERM motors
-    };
-
-    const tier = detectTier();
-
-    // Adaptive patterns based on device tier
-    const patterns = tier === 'premium' ? {
-        // Premium: Crisp, short patterns for LRA motors
+    // v2.9.19 (F11): the "premium tier" detection is gone — ~40 lines of
+    // UA regexes plus RAM/core guessing that rotted with every new phone
+    // model and misclassified budget phones as premium. One short pattern
+    // set is indistinguishable in practice.
+    const patterns = {
         light: 10,
         medium: 30,
         heavy: 50,
         success: [30, 50, 30],
         error: [50, 100, 50, 100]
-    } : {
-        // Standard: Longer patterns for ERM motors (need spin-up time)
-        light: 25,
-        medium: 50,
-        heavy: 80,
-        success: [50, 80, 50],
-        error: [80, 100, 80, 100]
     };
 
     // Main haptic function
@@ -199,8 +251,6 @@ const haptic = (() => {
 
     // Expose properties
     fn.isSupported = isSupported;
-    fn.tier = tier;
-    fn.patterns = patterns;
 
     return fn;
 })();
@@ -267,7 +317,7 @@ function setupOrientationListener() {
         document.documentElement.classList.toggle('portrait', !isLandscape);
 
         // Redraw chart if active to adapt to new orientation canvas width
-        if (typeof AppState !== 'undefined' && AppState.lastRes && AppState.lastRes.P && typeof drawChart === 'function') {
+        if (typeof AppState !== 'undefined' && AppState.lastRes && AppState.lastRes.P) {
             drawChart(AppState.lastRes.P, AppState.lastRes.TI, document.documentElement.lang, false);
         }
     };
@@ -345,13 +395,12 @@ function updateLangUI(lang) {
     document.title = t(lang, 'appTitle');
 
     document.querySelectorAll('[data-lang-key]').forEach(e => {
-        if (e.id === 'date-label') {
-            // Always use bookingDateLabel since this field is only visible in advanced mode
-            e.textContent = t(lang, 'bookingDateLabel');
-        }
-        else if (e.dataset.langKey === 'iosMsg') {
-            const shareIcon = `<svg class="w-5 h-5 inline text-blue-400 mx-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>`;
-            e.innerHTML = `${t(lang, 'iosInstallBody')} ${shareIcon} ${t(lang, 'iosInstallFoot')}`;
+        if (e.dataset.langKey === 'iosMsg') {
+            // v2.9.21 (#41): iosMsg is a real key now, with a {icon}
+            // placeholder for the share glyph.
+            // v2.9.31: the real iOS Share glyph (SF Symbol square.and.arrow.up).
+            const shareIcon = `<svg class="w-5 h-5 inline text-blue-400 mx-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16.5v-13" /><path d="M8 7.5 12 3.5l4 4" /><rect x="4.5" y="10" width="15" height="10.5" rx="2.5" /></svg>`;
+            e.innerHTML = t(lang, 'iosMsg').replace('{icon}', shareIcon);
         }
         else if (e.dataset.langKey === 'scheduleButton') {
             // Use correct key based on whether schedule is currently visible
@@ -364,12 +413,21 @@ function updateLangUI(lang) {
         }
     });
 
+    // v2.9.6: placeholders with data-lang-placeholder (e.g. the i-Score
+    // search box) were never translated, so they stayed Arabic in EN mode.
+    document.querySelectorAll('[data-lang-placeholder]').forEach(e => {
+        e.placeholder = t(lang, e.dataset.langPlaceholder);
+    });
+
     const inputIds = ['loan-amount', 'interest-rate', 'loan-period', 'monthly-installment', 'early-settlement-fee', 'admin-fees', 'stamp-rate', 'td-rate', 'td-amount', 'td2-rate', 'ss-loan-rate', 'ss-loan-period', 'ss-admin-fees', 'ss-stamp-rate'];
     inputIds.forEach(id => {
         const el = document.getElementById(id);
         if (el) {
             const isReadOnly = el.hasAttribute('readonly');
-            el.placeholder = isReadOnly ? t(lang, 'willBeCalculated') : t(lang, 'inputPlaceholder');
+            // v2.9.21 (#39): inputs carrying an example placeholder keep
+            // it (19.0 / 21.0 / 36 / 1 / 0.2) instead of the generic text.
+            if (!isReadOnly && el.hasAttribute('data-example-placeholder')) return;
+            el.placeholder = isReadOnly ? '' : t(lang, 'inputPlaceholder');
         }
     });
 
@@ -422,7 +480,7 @@ function updateLangUI(lang) {
 /**
  * Shows a toast notification message
  * @param {string} message - Message to display
- * @param {string} [type='normal'] - Toast type ('normal' or 'error')
+ * @param {string} [type='normal'] - Toast type ('normal', 'error', 'success', 'info' or 'warning')
  */
 function showToast(message, type = 'normal') {
     const msgBox = document.getElementById('message-box');
@@ -433,31 +491,37 @@ function showToast(message, type = 'normal') {
         toastTimer = null;
     }
 
-    msgBox.textContent = message;
-    msgBox.style.zIndex = "100";
-
-    const isDark = document.documentElement.classList.contains('dark') || document.documentElement.getAttribute('data-theme') === 'dark';
-    if (type === 'error') {
-        msgBox.style.backgroundColor = '#dc2626';
-        msgBox.style.borderColor = 'rgba(255, 255, 255, 0.3)';
-    } else if (type === 'success') {
-        msgBox.style.backgroundColor = '#16a34a';
-        msgBox.style.borderColor = '#22c55e';
-    } else {
-        msgBox.style.backgroundColor = isDark ? '#374151' : '#1f2937';
-        msgBox.style.borderColor = isDark ? '#4b5563' : '#374151';
+    // v2.9.18 (#27): a pending hide from the previous toast must not
+    // kill this fresh one.
+    if (toastHideTimer) {
+        clearTimeout(toastHideTimer);
+        toastHideTimer = null;
     }
-    msgBox.style.color = '#ffffff';
+
+    msgBox.textContent = message;
+
+    // v2.9.50 (Phase 8, F9): colours come ONLY from the .toast-* classes
+    // (app.css) — the inline backgroundColor/borderColor branches that
+    // duplicated them are gone, as is the duplicate zIndex (z-[100] in
+    // baseClasses below already sets it) and the inline color (the class
+    // rules and text-white already set #ffffff). The class rules carry the
+    // same values in both themes, including the dark 'normal' pair.
 
     const baseClasses = 'fixed top-24 left-0 right-0 mx-auto w-fit max-w-[90vw] z-[100] px-6 py-3 rounded-lg text-white font-medium shadow-2xl text-sm text-center transition duration-300 ease-out transform';
 
     let colorClasses;
     if (type === 'error') {
-        colorClasses = 'toast-error bg-red-600 border-2 font-bold';
+        colorClasses = 'toast-error border-2 font-bold';
     } else if (type === 'success') {
-        colorClasses = 'toast-success bg-green-600 border';
+        colorClasses = 'toast-success border';
+    } else if (type === 'info') {
+        colorClasses = 'toast-info border';
+    } else if (type === 'warning') {
+        // v2.9.52 (F3, warn-only): the stale-export warning is amber —
+        // distinct from info blue, success green and error red.
+        colorClasses = 'toast-warning border';
     } else {
-        colorClasses = 'toast-normal bg-gray-800 dark:bg-gray-700 border border-gray-700 dark:border-gray-600';
+        colorClasses = 'toast-normal border border-gray-700 dark:border-gray-600';
     }
 
     // Start state: hidden above, fully transparent
@@ -468,9 +532,9 @@ function showToast(message, type = 'normal') {
     const isRTL = document.documentElement.dir === 'rtl' || document.documentElement.getAttribute('dir') === 'rtl';
     const paddingProp = isRTL ? 'paddingLeft' : 'paddingRight';
     if (document.body.classList.contains('scroll-lock')) {
-        const isTouchOrMobile = window.innerWidth < 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-        const supportsScrollbarGutter = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('scrollbar-gutter', 'stable');
-        const scrollbarWidth = (isTouchOrMobile || supportsScrollbarGutter) ? 0 : Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+        // v2.9.22 (Stage 7): one shared scrollbar-width computation
+        // (defined in modals.js); the inline copy had already drifted.
+        const scrollbarWidth = window.getScrollbarWidth();
         if (scrollbarWidth > 0) {
             msgBox.style[paddingProp] = `${scrollbarWidth}px`;
         }
@@ -505,12 +569,49 @@ function hideToast() {
     msgBox.classList.remove('opacity-100', 'translate-y-0');
     msgBox.classList.add('opacity-0', '-translate-y-3');
 
-    setTimeout(() => {
+    // v2.9.18 (#27): track the hide timer so a fresh showToast can
+    // cancel it (see above).
+    if (toastHideTimer) clearTimeout(toastHideTimer);
+    toastHideTimer = setTimeout(() => {
+        toastHideTimer = null;
         msgBox.classList.add('hidden');
     }, 300);
 }
 
 // Helper to dismiss all stamp tooltips
+/**
+ * v2.9.28 (§8b): the one way to show/hide a results panel (early
+ * settlement + self-sufficient). Two modes, because the panels were built
+ * differently: 'classes' (default) toggles opacity-0/max-h-0 vs
+ * opacity-100/max-h-96; 'inline' toggles the opacity classes + inline
+ * style.maxHeight ('0' vs opts.showHeight, default '1000px'). The
+ * hide-side remove('hidden') is a no-op in practice (nothing ever adds
+ * 'hidden' to these panels) but keeps the classes mode byte-faithful to
+ * the old earlysettlement.js hide sites.
+ */
+function setPanelVisible(el, visible, opts = {}) {
+    if (!el) return;
+    if (opts.mode === 'inline') {
+        if (visible) {
+            el.classList.remove('opacity-0');
+            el.classList.add('opacity-100');
+            el.style.maxHeight = opts.showHeight || '1000px';
+        } else {
+            el.classList.add('opacity-0');
+            el.classList.remove('opacity-100');
+            el.style.maxHeight = '0';
+        }
+        return;
+    }
+    if (visible) {
+        el.classList.remove('opacity-0', 'max-h-0', 'hidden');
+        el.classList.add('opacity-100', 'max-h-96');
+    } else {
+        el.classList.add('opacity-0', 'max-h-0');
+        el.classList.remove('opacity-100', 'max-h-96', 'hidden');
+    }
+}
+
 function dismissStampTooltips() {
     const tooltips = document.querySelectorAll('.stamp-tooltip');
     tooltips.forEach(tooltip => {
@@ -538,8 +639,6 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 }
-window.escapeHtml = escapeHtml;
-window.safeEscapeHtml = escapeHtml;
 
 // Note: renderHistoryList and HistoryManager are maintained in js/history.js
 
@@ -562,7 +661,7 @@ function showScheduleUI(scheduleData, language, autoOpen, isAdvanced = false) {
             stampHeader.setAttribute('scope', 'col');
             stampHeader.setAttribute('data-lang-key', 'colStamp');
             stampHeader.setAttribute('data-stamp-col', 'true');
-            stampHeader.className = 'hidden sm:table-cell px-1 py-3 text-end text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 whitespace-nowrap';
+            stampHeader.className = 'hidden sm:table-cell py-3 text-right text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 whitespace-nowrap';
             stampHeader.textContent = t(language, 'colStamp');
             dateCol.after(stampHeader);
         }
@@ -583,10 +682,7 @@ function showScheduleUI(scheduleData, language, autoOpen, isAdvanced = false) {
         // Show full date (DD/MM/YYYY) in advanced mode, otherwise just month/year
         let dateStr;
         if (isAdvanced) {
-            const d = r.rawDate.getDate().toString().padStart(2, '0');
-            const m = (r.rawDate.getMonth() + 1).toString().padStart(2, '0');
-            const y = r.rawDate.getFullYear();
-            dateStr = `${d}/${m}/${y}`;
+            dateStr = formatDisplayDate(r.rawDate);
         } else {
             dateStr = r.rawDate.toLocaleDateString(locale, { month: language === 'ar' ? 'long' : 'short', year: 'numeric' });
         }
@@ -600,23 +696,23 @@ function showScheduleUI(scheduleData, language, autoOpen, isAdvanced = false) {
         let stampCell = '';
         if (hasAnyStamps) {
             if (hasStampThisRow) {
-                stampCell = `<td class="hidden sm:table-cell px-1 py-2 text-end font-medium text-purple-600 dark:text-purple-400 text-xs">${fmt(r.stamp)}</td>`;
+                stampCell = `<td class="hidden sm:table-cell py-2 text-right font-medium text-purple-600 dark:text-purple-400 text-xs">${fmt(r.stamp)}</td>`;
                 rowClass = 'stamp-row cursor-pointer';
                 dataAttr = `data-stamp="${fmt(r.stamp)}"`;
             } else {
-                stampCell = `<td class="hidden sm:table-cell px-1 py-2 text-end text-gray-300 dark:text-gray-600 text-xs">-</td>`;
+                stampCell = `<td class="hidden sm:table-cell py-2 text-right text-gray-300 dark:text-gray-600 text-xs">-</td>`;
             }
         }
 
         rows.push(`
         <tr class="${rowClass}" ${dataAttr}>
-            <td class="px-0.5 sm:px-1 py-2 text-center text-gray-500 dark:text-gray-400 whitespace-nowrap">${r.m}</td>
-            <td class="px-0.5 sm:px-1 py-2 text-end text-gray-500 dark:text-gray-400 whitespace-nowrap" dir="ltr">${dateStr}</td>
+            <td class="py-2 text-center text-gray-500 dark:text-gray-400 whitespace-nowrap">${r.m}</td>
+            <td class="py-2 text-right text-gray-500 dark:text-gray-400 whitespace-nowrap" dir="ltr">${dateStr}</td>
             ${stampCell}
-            <td class="hidden sm:table-cell px-1 py-2 text-end font-medium text-gray-900 dark:text-gray-100 whitespace-nowrap">${fmt(r.bal)}</td>
-            <td class="px-0.5 sm:px-1 py-2 text-end text-gray-500 dark:text-gray-400 whitespace-nowrap">${fmt(r.int)}</td>
-            <td class="px-0.5 sm:px-1 py-2 text-end text-gray-500 dark:text-gray-400 whitespace-nowrap">${fmt(r.prin)}</td>
-            <td class="px-0.5 sm:px-1 py-2 text-end font-medium text-gray-900 dark:text-gray-100 whitespace-nowrap ltr:pr-2 sm:ltr:pr-4 rtl:pl-2 sm:rtl:pl-4">${fmt(r.rem)}</td>
+            <td class="hidden sm:table-cell py-2 text-right font-medium text-gray-900 dark:text-gray-100 whitespace-nowrap">${fmt(r.bal)}</td>
+            <td class="py-2 text-right text-gray-500 dark:text-gray-400 whitespace-nowrap">${fmt(r.int)}</td>
+            <td class="py-2 text-right text-gray-500 dark:text-gray-400 whitespace-nowrap">${fmt(r.prin)}</td>
+            <td class="py-2 text-right font-medium text-gray-900 dark:text-gray-100 whitespace-nowrap ltr:pr-2 sm:ltr:pr-4 rtl:pl-2 sm:rtl:pl-4">${fmt(r.rem)}</td>
         </tr>`);
     }
 
@@ -690,7 +786,7 @@ function showScheduleUI(scheduleData, language, autoOpen, isAdvanced = false) {
             // Get stamp value
             const stampValue = row.dataset.stamp;
             const currentLang = document.documentElement.lang || 'en';
-            const stampLabel = typeof t === 'function' ? t(currentLang, 'colStamp') : 'Stamp Duty';
+            const stampLabel = t(currentLang, 'colStamp');
 
             // Get row position
             const rect = row.getBoundingClientRect();
@@ -707,16 +803,28 @@ function showScheduleUI(scheduleData, language, autoOpen, isAdvanced = false) {
             tooltip.appendChild(labelSpan);
             tooltip.appendChild(valSpan);
 
-            // Position the tooltip dynamically
-            tooltip.style.left = `${rect.left + rect.width / 2}px`;
-            tooltip.style.top = `${rect.top - 8}px`;
+            // Position the tooltip dynamically, clamped to the viewport
+            // (v2.9.23, #54). The old code centred it on the cell with
+            // no clamping, so near the left/right edge or the top of the
+            // screen the bubble overflowed — the failure mode tooltip.js
+            // was written to fix. Flip below the cell when there is no
+            // room above.
+            document.body.appendChild(tooltip);
+            const tw = tooltip.offsetWidth || 0;
+            const th = tooltip.offsetHeight || 0;
+            let tipLeft = rect.left + rect.width / 2;
+            tipLeft = Math.max(8 + tw / 2, Math.min(window.innerWidth - 8 - tw / 2, tipLeft));
+            let tipTop = rect.top - 8;
+            let flipBelow = false;
+            if (tipTop - th < 8) { tipTop = rect.bottom + 8; flipBelow = true; }
+            tooltip.style.left = `${tipLeft}px`;
+            tooltip.style.top = `${tipTop}px`;
+            tooltip.classList.toggle('stamp-tooltip-below', flipBelow);
 
             // Add arrow pointer
             const arrow = document.createElement('div');
             arrow.className = 'stamp-tooltip-arrow';
             tooltip.appendChild(arrow);
-
-            document.body.appendChild(tooltip);
 
             // Trigger animation
             requestAnimationFrame(() => {
@@ -724,7 +832,7 @@ function showScheduleUI(scheduleData, language, autoOpen, isAdvanced = false) {
             });
 
             // Haptic feedback
-            if (typeof haptic !== 'undefined') haptic('light');
+            haptic('light');
 
             // Auto-remove after 2s
             setTimeout(() => {
@@ -773,11 +881,9 @@ function showScheduleUI(scheduleData, language, autoOpen, isAdvanced = false) {
         }
 
         // Register with BackHandler for Android back button support
-        if (typeof BackHandler !== 'undefined') {
-            BackHandler.push('schedule-container', () => {
-                if (typeof closeScheduleUI === 'function') closeScheduleUI();
-            });
-        }
+        BackHandler.push('schedule-container', () => {
+            closeScheduleUI();
+        });
     }
 }
 
@@ -833,81 +939,22 @@ function closeScheduleUI() {
     }
 
     // Unregister from BackHandler
-    if (typeof BackHandler !== 'undefined') {
-        BackHandler.pop('schedule-container');
-    }
+    BackHandler.pop('schedule-container');
 }
 
-function initSwipeToClose() {
-    const modals = document.querySelectorAll('.modal');
 
-    modals.forEach(modal => {
-        const container = modal.querySelector('.modal-container');
-        if (!container) return;
-
-        let startY = 0;
-        let startX = 0;
-        let currentY = 0;
-        let isDragging = false;
-
-        container.addEventListener('touchstart', (e) => {
-            if (window.innerWidth >= 768) return;
-            const scrollable = container.querySelector('.overflow-y-auto') || container;
-            if (scrollable && scrollable.scrollTop > 0) return;
-
-            startY = e.touches[0].clientY;
-            startX = e.touches[0].clientX;
-            isDragging = false;
-
-            container.style.transition = 'none';
-        }, { passive: true });
-
-        container.addEventListener('touchmove', (e) => {
-            if (window.innerWidth >= 768) return;
-            const scrollable = container.querySelector('.overflow-y-auto') || container;
-            if (scrollable && scrollable.scrollTop > 0 && !isDragging) return;
-
-            currentY = e.touches[0].clientY;
-            const currentX = e.touches[0].clientX;
-            const diff = currentY - startY;
-            const diffX = Math.abs(currentX - startX);
-
-            // Only drag to dismiss if at the very top and dragging downward
-            if (diff > 10 && diff > diffX * 1.2 && (!scrollable || scrollable.scrollTop <= 0)) {
-                if (e.cancelable) e.preventDefault();
-                isDragging = true;
-                container.style.transform = `translateY(${diff}px)`;
-            }
-        }, { passive: false });
-
-        container.addEventListener('touchend', (e) => {
-            if (window.innerWidth >= 768) return;
-            if (!isDragging) {
-                container.style.transition = '';
-                container.style.transform = '';
-                return;
-            }
-
-            const diff = currentY - startY;
-
-            if (diff > 120) {
-                container.style.transition = 'transform 0.3s ease-out';
-                container.style.transform = 'translateY(100%)';
-                if (typeof haptic !== 'undefined') haptic('light');
-                toggleModal(modal, false);
-
-                setTimeout(() => {
-                    container.style.transform = '';
-                    container.style.transition = '';
-                }, 300);
-            } else {
-                container.style.transition = 'transform 0.3s ease-out';
-                container.style.transform = '';
-            }
-            isDragging = false;
-        });
+// v2.9.50 (Phase 8): the M3 switch thumbs are byte-identical in all three
+// switches, so they live once in <template id="tpl-m3-switch-thumb"> and
+// are cloned in at load. Runs at script execution (deferred — the DOM is
+// parsed); the thumb circle itself is CSS, so the switch renders even
+// before the clone — only the tiny inner icons pop in.
+(function fillSwitchThumbs() {
+    const tpl = document.getElementById('tpl-m3-switch-thumb');
+    if (!tpl) return;
+    document.querySelectorAll('.m3-switch-thumb').forEach((thumb) => {
+        if (thumb.childElementCount === 0) thumb.appendChild(tpl.content.cloneNode(true));
     });
-}
+})();
 
 // Early localization pass: translates DOM immediately upon parsing rather than waiting for window.load
 // This completely eliminates the Flash of Untranslated Content (FOUC) and blank text in Arabic layout
@@ -915,9 +962,7 @@ function initSwipeToClose() {
     const apply = () => {
         try {
             const savedLang = localStorage.getItem('language') || (navigator.language.startsWith('ar') ? 'ar' : 'en');
-            if (typeof updateLangUI === 'function') {
-                updateLangUI(savedLang);
-            }
+            updateLangUI(savedLang);
             if (document.body) {
                 document.body.classList.add('lang-ready');
             }
@@ -932,4 +977,24 @@ function initSwipeToClose() {
         apply();
     }
 })();
+// --- Cross-file seam (Phase 2, v2.9.40): ui.js window.* exposures live
+// here in one block at the end of the file. (ui.js has no single IIFE;
+// the window.t fallback near the top stays where it is -- it is the
+// load-bearing guard fallback, not a plain exposure.)
+// v2.9.22 (Stage 7): expose the dev switch on window so the t()
+// fallback can show a visible marker for a missing key in dev.
+window.DEBUG_MODE = DEBUG_MODE;
+// v2.9.18 (#25): `const haptic` is a global lexical binding, not a
+// window property — but modals.js, pwa-install.js and iscore-directory.js
+// all check `typeof window.haptic === 'function'`, so their haptics were
+// silently dead. Expose it.
+window.haptic = haptic;
+window.setPanelVisible = setPanelVisible;
+window.escapeHtml = escapeHtml;
+// v2.10.3: PWA update seam — the About modal's manual check (wired in
+// app.js) and tests reach the stored registration through here.
+window.AppUpdate = {
+    check: checkForAppUpdate,
+    getRegistration: () => swRegistration
+};
 

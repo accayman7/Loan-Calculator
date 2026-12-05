@@ -18,6 +18,18 @@ function round2(num) {
     return Math.round((num + Number.EPSILON) * 100) / 100;
 }
 
+// v2.9.22 (Stage 7): one annuity helper. The formula
+// P*i*(1+i)^N/((1+i)^N-1) was written out 4-5 times, each with its own
+// i===0 guard. annuityPayment(P, i, N) is the equal installment;
+// annuityFactor(i, N) is the per-pound factor (installment = P * factor).
+function annuityPayment(P, i, N) {
+    return i === 0 ? P / N : P * i * Math.pow(1 + i, N) / (Math.pow(1 + i, N) - 1);
+}
+function annuityFactor(i, N) {
+    return i === 0 ? 1 / N : i * Math.pow(1 + i, N) / (Math.pow(1 + i, N) - 1);
+}
+
+
 /**
  * Convert currency amount to piastres (integer)
  * @param {number} amount - Currency amount (e.g., 1000.50)
@@ -61,14 +73,23 @@ function fmt(n) {
     return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-// Safe float parsing
+// Safe float parsing — strips grouping/space/percent and normalises
+// Arabic-Indic digits (٠١٢٣٤٥٦٧٨٩) and the Arabic decimal (٫) /
+// thousands (٬) separators to ASCII, so pasted or locale-formatted
+// values parse instead of becoming NaN or 1.
 function safeParseFloat(v) {
-    const clean = String(v).replace(/,/g, '');
+    const clean = String(v)
+        .replace(/[,\s%٬]/g, '')
+        .replace(/٫/g, '.')
+        .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
     const n = parseFloat(clean);
     return isNaN(n) ? NaN : n;
 }
 
 // Days360 calculation (US/NASD method 30/360)
+// NASD rules: a 31st counts as 30; a date that is the last day of
+// February also counts as 30. A 31st / Feb-end as the end date counts
+// as 30 only when the (adjusted) start date is 30.
 function days360(d1, d2) {
     let d1y = d1.getFullYear();
     let d1m = d1.getMonth();
@@ -77,20 +98,17 @@ function days360(d1, d2) {
     let d2m = d2.getMonth();
     let d2d = d2.getDate();
 
-    if (d1d === 31) d1d = 30;
+    const isLastDayOfFeb = (y, m, d) => m === 1 && d === new Date(y, 2, 0).getDate();
+    const d1FebEnd = isLastDayOfFeb(d1y, d1m, d1d);
+    const d2FebEnd = isLastDayOfFeb(d2y, d2m, d2d);
+
+    if (d1d === 31 || d1FebEnd) d1d = 30;
     if (d2d === 31 && d1d === 30) d2d = 30;
+    else if (d2FebEnd && d1FebEnd) d2d = 30;
 
     return (d2y - d1y) * 360 + (d2m - d1m) * 30 + (d2d - d1d);
 }
 
-// Format Date Object to String DD/MM/YYYY
-function getFormattedDate(dateObj) {
-    if (!dateObj || isNaN(dateObj.getTime())) return '';
-    const d = dateObj.getDate().toString().padStart(2, '0');
-    const m = (dateObj.getMonth() + 1).toString().padStart(2, '0');
-    const y = dateObj.getFullYear();
-    return `${d}/${m}/${y}`;
-}
 
 // Get the quarter key for a date (e.g., "2026-Q1")
 function getQuarterKey(date) {
@@ -121,35 +139,10 @@ function getQuarterEndDate(date) {
  *   Booking 15-01-2026 → 05-05-2026 (May 5)
  *   Booking 26-02-2026 → 05-06-2026 (June 5)
  *
- * @param {Date} bookingDate
- * @returns {Date} Next quarterly installment date
- */
-function getNextQuarterlyDate(bookingDate) {
-    const day = 5; // fixed day
-    return new Date(bookingDate.getFullYear(), bookingDate.getMonth() + 4, day);
-}
 
 /**
  * Count how many monthly CD interest payments fall on or before m1Date,
  * starting from firstAccrualDate and stepping one calendar month at a time.
-/**
- * Helper to add N calendar months to a base date, clamping the day to the last valid
- * day of the target month (e.g. Jan 31 + 1 month -> Feb 28/29, Mar 31 + 1 month -> Apr 30).
- * Prevents native JS rollover bugs (e.g. Jan 31 -> Feb 31 -> Mar 3).
- *
- * @param {Date} baseDate
- * @param {number} monthsToAdd
- * @returns {Date}
- */
-function addMonthsClamped(baseDate, monthsToAdd) {
-    if (!baseDate) return new Date();
-    const year = baseDate.getFullYear();
-    const targetMonth = baseDate.getMonth() + monthsToAdd;
-    const targetDay = baseDate.getDate();
-    // Day 0 of next month is the last day of targetMonth
-    const lastDayInTargetMonth = new Date(year, targetMonth + 1, 0).getDate();
-    return new Date(year, targetMonth, Math.min(targetDay, lastDayInTargetMonth));
-}
 
 /**
  * Count how many CD interest payments fall on or before the first loan installment date (M1).
@@ -163,10 +156,10 @@ function countCdPaymentsBeforeM1(firstAccrualDate, m1Date) {
     if (!firstAccrualDate || !m1Date) return 0;
     let count = 0;
     // Use numeric comparison to avoid timezone edge cases
-    const m1Num = m1Date.getFullYear() * 10000 + (m1Date.getMonth() + 1) * 100 + m1Date.getDate();
+    const m1Num = dateNum(m1Date);
     while (true) {
         const d = addMonthsClamped(firstAccrualDate, count);
-        const dNum = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+        const dNum = dateNum(d);
         if (dNum > m1Num) break;
         count++;
         if (count > 1200) break; // Guard against infinite loop
@@ -191,19 +184,30 @@ function quarterEndInRange(startDate, endDate) {
  */
 function solveRateNewton(P, N, M, freq = 1) {
     const annualMultiplier = (12 / (freq || 1)) * 100;
+    // Residual of the annuity equation at a candidate periodic rate i:
+    // f(i) = M * (1 - (1+i)^-N) / i - P. A converged solution has f(i) ~ 0.
+    const residual = (i) => M * (1 - Math.pow(1 + i, -N)) / i - P;
     let i = 0.01;
     for (let j = 0; j < 20; j++) {
         if (i <= 0.0000001) i = 0.0000001;
-        let f = M * (1 - Math.pow(1 + i, -N)) / i - P;
-        let df = (M / i) * (N * Math.pow(1 + i, -N - 1) / (1 + i) - (1 - Math.pow(1 + i, -N)) / i);
+        let f = residual(i);
+        // df/di = (M / i) * (N * (1+i)^(-N-1) - (1 - (1+i)^-N) / i)
+        // (derivative of M * (1 - (1+i)^-N) / i). The first term is
+        // N * (1+i)^(-N-1) — NOT divided by (1+i) again.
+        let df = (M / i) * (N * Math.pow(1 + i, -N - 1) - (1 - Math.pow(1 + i, -N)) / i);
         if (!Number.isFinite(f) || !Number.isFinite(df) || df === 0) break;
         let newI = i - f / df;
         if (Math.abs(newI - i) < 0.0000001) {
+            // Only accept if the residual is actually small; otherwise
+            // return null so the caller falls back to bisection.
+            if (Math.abs(residual(newI)) > Math.max(0.1, P * 0.0001)) return null;
             let res = newI * annualMultiplier;
             return (Number.isFinite(res) && res > 0) ? res : null;
         }
         i = newI;
     }
+    // Post-loop residual check: never return an unconverged rate silently.
+    if (!Number.isFinite(i) || i <= 0 || Math.abs(residual(i)) > Math.max(0.1, P * 0.0001)) return null;
     let res = i * annualMultiplier;
     return (Number.isFinite(res) && res > 0) ? res : null;
 }
@@ -214,13 +218,20 @@ function solveRateNewton(P, N, M, freq = 1) {
  * @param {number} N - Number of periods
  * @param {number} M - Periodic installment
  * @param {number} [freq=1] - Installment frequency in months (1=monthly, 3=quarterly)
- * @returns {number} Annualized rate percentage
+ * @returns {number|null} Annualized rate percentage, or null if unconverged
  */
 function solveRateBisection(P, N, M, freq = 1) {
     const annualMultiplier = (12 / (freq || 1)) * 100;
+    // v2.9.16 (#1): two tolerances. The early return keeps the old
+    // tight 1e-7 so a converged rate stays precise to the piastre
+    // (the existing tests assert the principal to within 1.0). The
+    // post-loop check uses Newton's looser currency tolerance to
+    // detect a bracket that never contained the root.
+    const tol = Math.max(0.1, P * 0.0001);
+    const epsilon = 0.0000001;
+    const residual = (i) => (M / i) * (1 - Math.pow(1 + i, -N)) - P;
     let low = 0.00001;
     let high = 1.0;
-    let epsilon = 0.0000001;
     let i = 0;
 
     for (let check = 0; check < 10; check++) {
@@ -245,6 +256,9 @@ function solveRateBisection(P, N, M, freq = 1) {
             high = i;
         }
     }
+    // Post-loop residual check (same as Newton): never return an
+    // unconverged rate silently.
+    if (!Number.isFinite(i) || i <= 0 || Math.abs(residual(i)) > tol) return null;
     return i * annualMultiplier;
 }
 
@@ -259,7 +273,7 @@ function calculateLoan(inputs, activeKey, freq) {
     if (!freq || freq < 1) freq = 1;
     const P = safeParseFloat(inputs.amount);
     const R = safeParseFloat(inputs.rate);
-    let N = parseInt(inputs.period);
+    let N = parseInt(inputs.period, 10);
     const M = safeParseFloat(inputs.installment);
 
     let resP = P, resR = R, resN = N, resM = M, valid = false;
@@ -273,7 +287,10 @@ function calculateLoan(inputs, activeKey, freq) {
         if (activeKey === 'installment') {
             if (P > 0 && R >= 0 && N > 0) {
                 const i = R / 100 * (freq / 12);
-                resM = i === 0 ? P / N : P * i * Math.pow(1 + i, N) / (Math.pow(1 + i, N) - 1);
+                // v2.9.16 (#2): round like every other branch, so the
+                // displayed installment, the schedule and lastRes.M agree
+                // to the piastre.
+                resM = round2(annuityPayment(P, i, N));
                 valid = true;
             }
         }
@@ -288,7 +305,7 @@ function calculateLoan(inputs, activeKey, freq) {
                 if (resP <= 0) resP = 1;
 
                 // Re-derive the exact equal installment for the committed whole-pound principal
-                resM = i === 0 ? round2(resP / N) : round2(resP * i * Math.pow(1 + i, N) / (Math.pow(1 + i, N) - 1));
+                resM = round2(annuityPayment(resP, i, N));
                 targetM = M;
                 diffM = round2(resM - targetM);
                 valid = true;
@@ -304,8 +321,12 @@ function calculateLoan(inputs, activeKey, freq) {
                     if (resN <= 0) resN = 1;
                     if (resN <= MAX_MONTHS) {
                         valid = true;
-                        isFractional = Math.abs(resN - exactN) > 0.005;
                         equalM = round2(P / resN);
+                        // v2.9.16 (#3): isFractional is a money question,
+                        // not a period fraction — the equalise offer
+                        // matters when the final installment actually
+                        // differs from M by at least a piastre.
+                        isFractional = Math.abs(equalM - M) >= 0.01;
                     }
                 } else if (M > P * i) {
                     exactN = Math.log(M / (M - P * i)) / Math.log(1 + i);
@@ -313,17 +334,23 @@ function calculateLoan(inputs, activeKey, freq) {
                     if (resN <= 0) resN = 1;
                     if (resN <= MAX_MONTHS) {
                         valid = true;
-                        isFractional = Math.abs(resN - exactN) > 0.005;
-                        equalM = round2(P * i * Math.pow(1 + i, resN) / (Math.pow(1 + i, resN) - 1));
+                        equalM = round2(annuityPayment(P, i, resN));
+                        isFractional = Math.abs(equalM - M) >= 0.01;
                     }
                     else valid = false;
                 }
             }
         }
         else if (activeKey === 'rate') {
-            if (P > 0 && M > 0 && N > 0 && M * N >= P) {
-                // Handle 0% rate case: total payments exactly equals principal
-                if (M * N === P) {
+            // Allow the 0% tolerance here too: a rounded installment can
+            // make M * N fall just short of P (99,999.96 vs 100,000).
+            const zeroRateTolerance = Math.max(1, 0.01 * N);
+            if (P > 0 && M > 0 && N > 0 && M * N + zeroRateTolerance >= P) {
+                // Handle 0% rate case: total payments (nearly) equal principal.
+                // Use a tolerance, not exact float equality: a rounded
+                // installment such as 8,333.33 x 12 = 99,999.96 for a
+                // 100,000 loan is a valid ~0% loan, not an error.
+                if (Math.abs(M * N - P) <= zeroRateTolerance) {
                     resR = 0;
                     resM = M; // Installment stays as entered
                     targetM = M;
@@ -335,20 +362,26 @@ function calculateLoan(inputs, activeKey, freq) {
                     if (resR === null || !isFinite(resR) || resR <= 0) {
                         resR = solveRateBisection(P, N, M, freq);
                     }
+                    // v2.9.16 (#1): if neither solver converged there is
+                    // no rate to report — do not round a null into 0
+                    // and call it a success.
+                    if (resR === null || !isFinite(resR) || resR <= 0) {
+                        valid = false;
+                    } else {
+                        // Commit the 2-decimal rounded rate
+                        const exactR = resR;
+                        resR = round2(exactR);
 
-                    // Commit the 2-decimal rounded rate
-                    const exactR = resR;
-                    resR = round2(exactR);
+                        // Re-derive installment from the committed 2-decimal rate for schedule consistency
+                        const committedI = resR / 100 * (freq / 12);
+                        if (committedI > 0) {
+                            resM = round2(P * committedI * Math.pow(1 + committedI, N) / (Math.pow(1 + committedI, N) - 1));
+                        }
+                        targetM = M;
+                        diffM = round2(resM - targetM);
 
-                    // Re-derive installment from the committed 2-decimal rate for schedule consistency
-                    const committedI = resR / 100 * (freq / 12);
-                    if (committedI > 0) {
-                        resM = round2(P * committedI * Math.pow(1 + committedI, N) / (Math.pow(1 + committedI, N) - 1));
+                        valid = true;
                     }
-                    targetM = M;
-                    diffM = round2(resM - targetM);
-
-                    valid = true;
                 }
             }
         }
@@ -376,19 +409,26 @@ function calculatePeriodStampDutyInt({ currentDate, prevDate, openingBalInt, sta
         quarterHighestPrincipalInt[currentQuarter] = openingBalInt;
     }
 
-    // Check if a quarter-end falls within this installment period
-    const prevQuarter = getQuarterKey(prevDate);
-    const quarterEnd = getQuarterEndDate(prevDate);
+    // Charge EVERY quarter-end in (prevDate, currentDate], not just the
+    // first one. A long first period can span two quarter-ends
+    // (e.g. booking 1 Dec -> M1 5 Apr crosses both 31 Dec and 31 Mar).
+    const nextQuarterEnd = (qe) => getQuarterEndDate(new Date(qe.getFullYear(), qe.getMonth() + 1, 1));
+    let quarterEnd = getQuarterEndDate(prevDate);
+    while (quarterEnd <= prevDate) quarterEnd = nextQuarterEnd(quarterEnd);
 
-    // If the previous period's quarter-end is on or before current date, and we haven't processed it
-    if (!processedQuarters.has(prevQuarter) && quarterEnd <= currentDate) {
-        const highestPrincipalInt = quarterHighestPrincipalInt[prevQuarter] || openingBalInt;
-        const stampChargeInt = roundInt(highestPrincipalInt * (stampRate / 100) / 4);
-        processedQuarters.add(prevQuarter);
-        return { stampChargeInt, hasStamp: true };
+    let totalStampChargeInt = 0;
+    let guard = 0;
+    while (quarterEnd <= currentDate && guard++ < 100) {
+        const quarterKey = getQuarterKey(quarterEnd);
+        if (!processedQuarters.has(quarterKey)) {
+            const highestPrincipalInt = quarterHighestPrincipalInt[quarterKey] || openingBalInt;
+            totalStampChargeInt += roundInt(highestPrincipalInt * (stampRate / 100) / 4);
+            processedQuarters.add(quarterKey);
+        }
+        quarterEnd = nextQuarterEnd(quarterEnd);
     }
 
-    return { stampChargeInt: 0, hasStamp: false };
+    return { stampChargeInt: totalStampChargeInt, hasStamp: totalStampChargeInt > 0 };
 }
 
 /**
@@ -431,6 +471,11 @@ function calculateInstallmentDetails({ m, N, openingBalInt, MInt, iRate, m1_Inte
         currentDate = d;
     }
 
+    // v2.9.16 (#10): principal can never be negative — a negative
+    // principal would grow the balance. The generateSchedule guard
+    // above is the real defence; this is the backstop.
+    if (prinInt < 0) prinInt = 0;
+
     return { inteInt, prinInt, currentDate };
 }
 
@@ -459,6 +504,13 @@ function generateSchedule(loanData, dates, stampRate = 0, freq = 1) {
     // Standard interest and principal in piastres
     let standardMonthlyInterestInt = roundInt(balInt * iRate);
     let standardPrincipalInt = MInt - standardMonthlyInterestInt;
+
+    // v2.9.16 (#10): an installment that does not cover one period's
+    // interest would grow the balance every period (negative
+    // principal). Refuse it instead of diverging.
+    if (iRate > 0 && MInt <= standardMonthlyInterestInt) {
+        return { valid: false, schedule: [], totalActualInterest: 0, m1_Payment: 0, finalPayment: 0, totalStamp: 0 };
+    }
 
     // First month calculations
     let m1_InterestInt = 0;
@@ -535,6 +587,7 @@ function generateSchedule(loanData, dates, stampRate = 0, freq = 1) {
     const finalPayment = finalRow ? finalRow.inst : toCurrency(MInt);
 
     return {
+        valid: true,
         schedule,
         totalActualInterest: toCurrency(totalActualInterestInt),
         m1_Payment: toCurrency(m1_PaymentInt),
@@ -588,31 +641,40 @@ function calculateSettlementStampInt(schedule, settlementDate, principalBalanceI
  * @param {number} [stampRate=0] - Quarterly stamp rate percentage
  * @returns {Object} Settlement breakdown with totals
  */
-function calculateEarlySettlement(schedule, settlementDate, feePercentage, annualRate, stampRate = 0, loanStartDate = null) {
+function calculateEarlySettlement(schedule, settlementDate, feePercentage, annualRate, stampRate = 0, loanStartDate = null, freq = 1) {
     if (!schedule || schedule.length === 0 || !settlementDate) {
         return { valid: false };
     }
 
-    const toDateNum = (d) => {
-        return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-    };
+    // Validate fee: a settlement fee is a percentage of the balance, so
+    // it must be within 0-100. Reject (do not silently clamp) negative
+    // fees — which would reduce the total — and fees over 100%.
+    const feePct = safeParseFloat(feePercentage);
+    if (!isFinite(feePct) || feePct < 0 || feePct > 100) {
+        return { valid: false, error: 'invalid_fee', message: 'Early settlement fee must be between 0% and 100%.' };
+    }
+    if (!isFinite(safeParseFloat(annualRate)) || safeParseFloat(annualRate) < 0) {
+        return { valid: false, error: 'invalid_rate', message: 'Annual rate must be 0% or more.' };
+    }
+    feePercentage = feePct;
+    annualRate = safeParseFloat(annualRate);
 
-    const settlementNum = toDateNum(settlementDate);
+    const settlementNum = dateNum(settlementDate);
 
     // Validate against loan start date if provided (or attached to schedule)
     const start = loanStartDate || schedule.startDate || null;
-    if (start && settlementNum < toDateNum(start)) {
+    if (start && settlementNum < dateNum(start)) {
         return { valid: false, error: 'out_of_period' };
     }
 
     // Bank Regulations: Early settlement before the first installment maturity (Pre-M1) is prohibited
-    const firstInstallmentNum = toDateNum(schedule[0].rawDate);
+    const firstInstallmentNum = dateNum(schedule[0].rawDate);
     if (settlementNum < firstInstallmentNum) {
         return { valid: false, error: 'pre_m1_prohibited', message: 'Early settlement before the first installment maturity is prohibited by bank regulations.' };
     }
 
     // Early settlement must occur before final installment maturity
-    const finalInstallmentNum = toDateNum(schedule[schedule.length - 1].rawDate);
+    const finalInstallmentNum = dateNum(schedule[schedule.length - 1].rawDate);
     if (settlementNum >= finalInstallmentNum) {
         return { valid: false, error: 'out_of_period', message: 'Loan fully paid' };
     }
@@ -620,7 +682,7 @@ function calculateEarlySettlement(schedule, settlementDate, feePercentage, annua
     let lastPaidIndex = -1;
 
     for (let i = 0; i < schedule.length; i++) {
-        if (toDateNum(schedule[i].rawDate) <= settlementNum) {
+        if (dateNum(schedule[i].rawDate) <= settlementNum) {
             lastPaidIndex = i;
         } else {
             break;
@@ -658,7 +720,9 @@ function calculateEarlySettlement(schedule, settlementDate, feePercentage, annua
         }
     } else {
         const dailyRate = annualRate / 100 / 360;
-        const startDateForAccrual = start || (schedule[0]?.rawDate ? addMonthsClamped(schedule[0].rawDate, -(schedule.freq || 1)) : new Date(settlementDate.getFullYear(), settlementDate.getMonth(), 1));
+        // v2.9.19 (F2): freq is a parameter now — the old schedule.freq
+        // read always fell back to 1 because nobody ever set that property.
+        const startDateForAccrual = start || (schedule[0]?.rawDate ? addMonthsClamped(schedule[0].rawDate, -freq) : new Date(settlementDate.getFullYear(), settlementDate.getMonth(), 1));
         daysElapsed = Math.max(0, days360(startDateForAccrual, settlementDate));
         accruedInterestInt = roundInt(principalBalanceInt * dailyRate * daysElapsed);
     }
@@ -740,6 +804,17 @@ function evaluateTdLoanCandidate(td2, params) {
     const netLoan = grossLoan * feeFactor;
     if (Math.floor(netLoan / 1000) * 1000 < td2) return null;
 
+    // Collateral cap: a candidate whose gross loan exceeds the maximum
+    // allowed loan (90% of collateral / redemption, capped at 100M) is
+    // NOT a valid solution, even if the TD income would cover it.
+    // Return a valid:false object (not null) so the caller can tell a
+    // cap failure apart from "TD income does not cover the loan" and
+    // report the specific 90%-limit error.
+    const maxAllowedLoan = round2((params && params.maxAllowedLoan !== undefined) ? Math.min(params.maxAllowedLoan, 100000000) : Math.min(0.90 * td1, 100000000));
+    if (grossLoan > maxAllowedLoan + 0.01) {
+        return { valid: false, exceedsCollateralLimit: true, grossLoan, maxAllowedLoan, td2 };
+    }
+
     const loanCalc = calculateLoan({ amount: String(grossLoan), rate: String(loanRate), period: String(N) }, 'installment', freq);
     if (!loanCalc.valid) return null;
 
@@ -782,8 +857,12 @@ function evaluateTdLoanCandidate(td2, params) {
         const totalTdsAtEnd = td1 + effectiveTd2;
         const actualMonths = actualPeriods * freq;
         const simpleInterestAlt = round2(td1 + (td1 * monthlyTd1Rate * actualMonths));
-        const netBenefit = round2(totalTdsAtEnd - simpleInterestAlt);
         const monthlySurplus = round2(periodicTdInterestR - loanCalc.M);
+        // v2.9.16 (#11): the client also keeps the monthly surplus every
+        // period, so the true value at maturity is the TDs plus the
+        // accumulated surplus — the old total understated the program
+        // while the offer copy claimed the surplus is "in your account".
+        const netBenefit = round2((totalTdsAtEnd + monthlySurplus * actualPeriods) - simpleInterestAlt);
         const years = actualMonths / 12;
         const effectiveRate = years > 0 ? round2((effectiveTd2 / td1) / years * 100) : 0;
 
@@ -808,8 +887,8 @@ function evaluateTdLoanCandidate(td2, params) {
             availableCdInterest: availableCdInterest,
             netLeftover: round2(netLoan - buffer - effectiveTd2),
             totalCollateral: td1,
-            maxAllowedLoan: round2((params && params.maxAllowedLoan !== undefined) ? Math.min(params.maxAllowedLoan, 100000000) : Math.min(0.90 * td1, 100000000)),
-            exceedsCollateralLimit: grossLoan > (((params && params.maxAllowedLoan !== undefined) ? Math.min(params.maxAllowedLoan, 100000000) : Math.min(0.90 * td1, 100000000)) + 0.01)
+            maxAllowedLoan: maxAllowedLoan,
+            exceedsCollateralLimit: false
         };
     }
 
@@ -820,6 +899,40 @@ function evaluateTdLoanCandidate(td2, params) {
  * @param {Date|null} [cd1AccrualDate] - Next CD₁ interest payment date (used for accurate buffer)
  * @param {Date|null} [cd2AccrualDate] - First CD₂ interest payment date (used for accurate buffer)
  */
+// Shared result shape for "loan exceeds the 90% collateral limit" (was
+// returned inline at two sites in the TD solver).
+function exceedsCollateralLimitResult(r) {
+    return {
+        valid: false,
+        exceedsCollateralLimit: true,
+        grossLoan: r.grossLoan,
+        maxAllowedLoan: r.maxAllowedLoan
+    };
+}
+
+// v2.9.49 (F20): iteration cap for the td2 scan in solveTdLoan below.
+// PROOF the cap is unreachable for every real input:
+// - The scan starts at td2 = min(analytic estimate, capTd2), both floored
+//   to multiples of 1000, and steps down by 1000 to 1000 — so it runs at
+//   most capTd2 / 1000 iterations.
+// - capTd2 = floor(maxAllowedLoan * feeFactor / 1000) * 1000, and
+//   maxAllowedLoan is hard-capped at MAX_SECURED_LOAN = 100,000,000 EGP
+//   (below, and again in evaluateTdLoanCandidate) — so capTd2 <= 100M *
+//   feeFactor, whatever td1 is (even a 5-billion TD cannot push it higher).
+// - feeFactor = 1 - adminFees/100; admin fees is a validated percentage
+//   (bindPercentCap flags < 0 and > 100 as errors, app.js:549), so for
+//   every input the app can produce feeFactor <= 1 and the scan runs at
+//   most 100,000 iterations.
+// - The cap sits at 120,000: 20% above that absolute maximum, 46% above
+//   the measured worst case (82,349 iterations at TD1=5B, Phase 0
+//   reproduction, pinned in v2938_test.js). It can only be reached if
+//   feeFactor > 1.2 (adminFees < -20%), which no validated input produces.
+// - If it ever did trigger, the break falls through to the normal
+//   loop-exhaustion return below, so the result is exactly what a
+//   completed scan would return (the over-cap result if one was seen,
+//   else {valid:false}).
+const MAX_TD2_ITERATIONS = 120000;
+
 function solveTdLoan(td1, tdRate, loanRate, N, dates, stampRate, adminFees, td2Rate, freq, cd1AccrualDate, cd2AccrualDate) {
     if (!freq || freq < 1) freq = 1;
 
@@ -868,15 +981,15 @@ function solveTdLoan(td1, tdRate, loanRate, N, dates, stampRate, adminFees, td2R
     const i = loanRate / 100 * (freq / 12);  // Periodic loan rate
 
     // Annuity factor: installment = grossLoan × annuityFactor
-    const annuityFactor = i * Math.pow(1 + i, N) / (Math.pow(1 + i, N) - 1);
+    const annFac = annuityFactor(i, N);
 
     // --- Step 1: Analytic estimate (ignoring stamp) ---
     // Constraint: periodic TD income = periodic loan installment
-    // (td1 × monthlyTd1Rate + grossLoan × feeFactor × monthlyTd2Rate) × freq = grossLoan × annuityFactor
+    // (td1 × monthlyTd1Rate + grossLoan × feeFactor × monthlyTd2Rate) × freq = grossLoan × annFac
     // Rearranging: grossLoan = (td1 × monthlyTd1Rate × freq) / (annuityFactor - feeFactor × monthlyTd2Rate × freq)
     const periodicTd2Rate = monthlyTd2Rate * freq;
     const periodicTd1Rate = monthlyTd1Rate * freq;
-    const denominator = annuityFactor - feeFactor * periodicTd2Rate;
+    const denominator = annFac - feeFactor * periodicTd2Rate;
     if (denominator <= 0) {
         return { valid: false };
     }
@@ -913,11 +1026,52 @@ function solveTdLoan(td1, tdRate, loanRate, N, dates, stampRate, adminFees, td2R
     };
 
     // --- Step 3: Iterate td2 downward until conditions are met ---
+    // Remember the first over-cap candidate so that, if no candidate
+    // fits under the collateral limit, we can report the specific
+    // 90%-limit failure instead of a generic "no solution".
+    // v2.9.19 (F20): the loop used to step down by 1000 from the analytic
+    // estimate with NO bound — but for a huge TD the estimate can sit
+    // ~80M above the 100M cap, so it ran ~80,000 full schedules (up to
+    // 600 rows + a stamp walk each) that all fail the same cap check.
+    // Any td2 whose gross loan exceeds the cap is invalid by definition,
+    // so start at the largest td2 that fits under the cap instead.
+    // grossLoan = ceil(td2 / feeFactor), so that is
+    // floor(maxAllowedLoan * feeFactor / 1000) * 1000.
+    // (A binary search was tried and reverted: validity is NOT
+    // monotonic from td2=1000 up — for very small td2 the candidate is
+    // invalid because the buffer eats the net loan, so the valid region
+    // is a band, not a half-line. The linear scan from the top is what
+    // finds the first valid td2, and the clamp is what bounds the cost.)
+    let exceedsResult = null;
+    const capTd2 = Math.floor((maxAllowedLoan * feeFactor) / 1000) * 1000;
+    if (td2 > capTd2) {
+        // The estimate is over the cap: record it once for the specific
+        // 90%-limit error (the loop used to meet it first), then start
+        // the search at the cap.
+        const overCap = evaluateTdLoanCandidate(td2, candidateParams);
+        if (overCap && overCap.exceedsCollateralLimit) exceedsResult = overCap;
+        td2 = capTd2;
+    }
+    if (td2 < 1000) {
+        if (exceedsResult) {
+            return exceedsCollateralLimitResult(exceedsResult);
+        }
+        return { valid: false };
+    }
+    // v2.9.49 (F20): cap the scan — see MAX_TD2_ITERATIONS above. The
+    // break falls through to the loop-exhaustion return below, so a
+    // triggered cap returns exactly what a completed scan would.
+    let td2Iterations = 0;
     for (; td2 >= 1000; td2 -= 1000) {
+        if (++td2Iterations > MAX_TD2_ITERATIONS) break;
         const result = evaluateTdLoanCandidate(td2, candidateParams);
         if (result && result.valid) return result;
+        if (result && result.exceedsCollateralLimit && !exceedsResult) exceedsResult = result;
     }
 
+    if (exceedsResult) {
+        return exceedsCollateralLimitResult(exceedsResult);
+    }
     return { valid: false };
 }
 
@@ -945,7 +1099,7 @@ function generateFingerprint(inputs, appVersion) {
         String(inputs.stampRate || 0),
         String(inputs.firstInstDate || ''), // Expecting ISO date
         '30/360', // Hardcoded convention
-        'installment', // Calculation target
+        String(inputs.target || 'installment'), // Calculation target
         appVersion
     ].join('|');
 
@@ -961,6 +1115,9 @@ function generateFingerprint(inputs, appVersion) {
     const hashStr = hashPositive.toString(36).toUpperCase().padStart(6, '0').slice(-6);
 
     // Format: v{majorVersion}-{HASH}
-    const versionPrefix = 'v' + appVersion.split('.')[0] + '.' + appVersion.split('.')[1];
+    // v2.9.18 (#8): guard the split — an undefined or malformed version
+    // used to throw here, in the success path.
+    const versionParts = String(appVersion || '').split('.');
+    const versionPrefix = 'v' + (versionParts[0] || '0') + '.' + (versionParts[1] || '0');
     return `${versionPrefix}-${hashStr}`;
 }

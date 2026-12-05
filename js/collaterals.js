@@ -8,7 +8,7 @@
 (function () {
     // Multi-collateral system state
     let collaterals = [
-        { id: 1, amount: '', redemption: '', rate: '', period: '' }
+        { id: 1, amount: '', redemption: '', rate: '' }
     ];
     let nextCollateralId = 2;
     let collateralAccrualBasis = 'monthly'; // 'monthly' | 'quarterly'
@@ -36,18 +36,9 @@
         }, 50);
     }
 
-    const safeEscapeHtml = (str) => {
-        if (typeof escapeHtml === 'function') return escapeHtml(str);
-        if (str == null) return '';
-        return String(str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    };
+    const safeEscapeHtml = (str) => escapeHtml(str);
 
-    const displayFmt = (n) => (typeof fmt === 'function') ? fmt(n) : Number(n).toFixed(2);
+    const displayFmt = (n) => fmt(n);
 
     /**
      * Get clean array of collateral objects with parsed numbers
@@ -55,9 +46,9 @@
      */
     function getCollaterals() {
         return collaterals.map(c => ({
-            amount: (typeof safeParseFloat === 'function' ? safeParseFloat(c.amount) : parseFloat(c.amount)) || 0,
-            redemption: (typeof safeParseFloat === 'function' ? safeParseFloat(c.redemption) : parseFloat(c.redemption)) || 0,
-            rate: (typeof safeParseFloat === 'function' ? safeParseFloat(c.rate) : parseFloat(c.rate)) || 0,
+            amount: (safeParseFloat(c.amount)) || 0,
+            redemption: (safeParseFloat(c.redemption)) || 0,
+            rate: (safeParseFloat(c.rate)) || 0,
             accrualBasis: collateralAccrualBasis
         }));
     }
@@ -69,13 +60,13 @@
     function setMainCollateralsFromCd1(cd1List) {
         if (!Array.isArray(cd1List) || cd1List.length === 0) return;
         collaterals = cd1List.map((c, idx) => {
-            const rawAmt = typeof safeParseFloat === 'function' ? safeParseFloat(c.amount) : parseFloat(c.amount);
-            const rawRed = typeof safeParseFloat === 'function' ? safeParseFloat(c.redemption) : parseFloat(c.redemption);
-            const rawRate = typeof safeParseFloat === 'function' ? safeParseFloat(c.rate) : parseFloat(c.rate);
+            const rawAmt = safeParseFloat(c.amount);
+            const rawRed = safeParseFloat(c.redemption);
+            const rawRate = safeParseFloat(c.rate);
             return {
                 id: idx + 1,
-                amount: !isNaN(rawAmt) && rawAmt > 0 ? (typeof fmt === 'function' ? fmt(rawAmt) : String(rawAmt)) : '',
-                redemption: !isNaN(rawRed) && rawRed > 0 ? (typeof fmt === 'function' ? fmt(rawRed) : String(rawRed)) : '',
+                amount: !isNaN(rawAmt) && rawAmt > 0 ? (fmt(rawAmt)) : '',
+                redemption: !isNaN(rawRed) && rawRed > 0 ? (fmt(rawRed)) : '',
                 rate: !isNaN(rawRate) && rawRate > 0 ? (rawRate % 1 === 0 ? rawRate.toFixed(1) : String(rawRate)) : ''
             };
         });
@@ -102,9 +93,9 @@
             row.className = `p-2.5 sm:p-3 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 space-y-2.5 transition-all shadow-sm ${col.id === newIdToAnimate ? 'item-enter' : ''}`;
 
             const colIndex = index + 1;
-            const badgePrefix = (typeof t === 'function' ? t(lang, 'collateralBadge') : null) || 'CD';
+            const badgePrefix = (t(lang, 'collateralBadge')) || 'CD';
             const colLabel = safeEscapeHtml(`${badgePrefix} #${colIndex}`);
-            const colItemName = safeEscapeHtml(`${typeof t === 'function' ? t(lang, 'collateralItemLabel') : 'Collateral'} ${colIndex}`);
+            const colItemName = safeEscapeHtml(`${t(lang, 'collateralItemLabel')} ${colIndex}`);
 
             row.innerHTML = `
                 <!-- Card Header: Title & Action Button -->
@@ -114,14 +105,14 @@
                     </div>
                     <div>
                         ${collaterals.length > 1 ? `
-                        <button type="button" class="col-remove-btn flex items-center gap-1 text-[11px] font-medium text-gray-400 hover:text-red-500 dark:hover:text-red-400 py-0.5 px-1.5 rounded transition-colors" data-id="${col.id}" data-col-index="${colIndex}" data-lang-title="removeCollateralBtn" data-lang-aria-label="removeCollateralBtn" title="${typeof t === 'function' ? t(lang, 'removeCollateralBtn') : 'Remove'} (${colItemName})" aria-label="${typeof t === 'function' ? t(lang, 'removeCollateralBtn') : 'Remove'} (${colItemName})">
+                        <button type="button" class="col-remove-btn flex items-center gap-1 text-[11px] font-medium text-gray-400 hover:text-red-500 dark:hover:text-red-400 py-0.5 px-1.5 rounded transition-colors" data-id="${col.id}" data-col-index="${colIndex}" data-lang-title="removeCollateralBtn" data-lang-aria-label="removeCollateralBtn" title="${t(lang, 'removeCollateralBtn')} (${colItemName})" aria-label="${t(lang, 'removeCollateralBtn')} (${colItemName})">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                            <span>${typeof t === 'function' ? t(lang, 'removeCollateralBtn') : 'Remove'}</span>
+                            <span>${t(lang, 'removeCollateralBtn')}</span>
                         </button>
                         ` : `
-                        <button type="button" class="col-clear-btn flex items-center gap-1 text-[11px] font-medium text-gray-400 hover:text-amber-500 dark:hover:text-amber-400 py-0.5 px-1.5 rounded transition-colors" data-id="${col.id}" data-col-index="${colIndex}" data-lang-title="clearCollateralBtn" data-lang-aria-label="clearCollateralBtn" title="${typeof t === 'function' ? t(lang, 'clearCollateralBtn') : 'Clear'} (${colItemName})" aria-label="${typeof t === 'function' ? t(lang, 'clearCollateralBtn') : 'Clear'} (${colItemName})">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
-                            <span>${typeof t === 'function' ? t(lang, 'clearCollateralBtn') : 'Clear'}</span>
+                        <button type="button" class="col-clear-btn flex items-center gap-1 text-[11px] font-medium text-gray-400 hover:text-amber-500 dark:hover:text-amber-400 py-0.5 px-1.5 rounded transition-colors" data-id="${col.id}" data-col-index="${colIndex}" data-lang-title="clearCollateralBtn" data-lang-aria-label="clearCollateralBtn" title="${t(lang, 'clearCollateralBtn')} (${colItemName})" aria-label="${t(lang, 'clearCollateralBtn')} (${colItemName})">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-x"/></svg>
+                            <span>${t(lang, 'clearCollateralBtn')}</span>
                         </button>
                         `}
                     </div>
@@ -130,21 +121,21 @@
                 <!-- Inputs Row: 3 Columns with Dedicated Field Labels -->
                 <div class="grid grid-cols-12 gap-2 items-end">
                     <div class="col-span-5 min-w-0">
-                        <label class="block text-[10.5px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1 whitespace-nowrap truncate" data-lang-key="colHeaderNominal" data-lang-title="collateralNominalLabel" title="${typeof t === 'function' ? t(lang, 'collateralNominalLabel') : 'Nominal Value'}">${typeof t === 'function' ? t(lang, 'colHeaderNominal') : 'Nominal'}</label>
+                        <label class="block text-[10.5px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1 whitespace-nowrap truncate" data-lang-key="colHeaderNominal" data-lang-title="collateralNominalLabel" title="${t(lang, 'collateralNominalLabel')}">${t(lang, 'colHeaderNominal')}</label>
                         <div class="input-group py-1 px-1.5">
-                            <input type="text" dir="ltr" inputmode="decimal" class="text-input text-xs sm:text-sm font-semibold select-text col-amount-input autofit-input p-0 text-center tracking-tight" data-id="${col.id}" data-col-index="${colIndex}" data-autofit="true" data-autofit-max="14" data-autofit-min="10" data-lang-aria-label="collateralNominalLabel" data-lang-title="collateralNominalLabel" placeholder="100,000" aria-label="${typeof t === 'function' ? t(lang, 'collateralNominalLabel') : 'Nominal'} (${colItemName})" title="${typeof t === 'function' ? t(lang, 'collateralNominalLabel') : 'Nominal'} (${colItemName})">
+                            <input type="text" dir="ltr" inputmode="decimal" class="text-input text-xs sm:text-sm font-semibold select-text col-amount-input autofit-input p-0 text-center tracking-tight" data-id="${col.id}" data-col-index="${colIndex}" data-autofit="true" data-autofit-max="14" data-autofit-min="10" data-lang-aria-label="collateralNominalLabel" data-lang-title="collateralNominalLabel" placeholder="100,000" aria-label="${t(lang, 'collateralNominalLabel')} (${colItemName})" title="${t(lang, 'collateralNominalLabel')} (${colItemName})">
                         </div>
                     </div>
                     <div class="col-span-4 min-w-0">
-                        <label class="block text-[10.5px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1 whitespace-nowrap truncate" data-lang-key="colHeaderRedemption" data-lang-title="collateralRedemptionLabel" title="${typeof t === 'function' ? t(lang, 'collateralRedemptionLabel') : 'Redemption Value'}">${typeof t === 'function' ? t(lang, 'colHeaderRedemption') : 'Redemption'}</label>
+                        <label class="block text-[10.5px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1 whitespace-nowrap truncate" data-lang-key="colHeaderRedemption" data-lang-title="collateralRedemptionLabel" title="${t(lang, 'collateralRedemptionLabel')}">${t(lang, 'colHeaderRedemption')}</label>
                         <div class="input-group py-1 px-1.5">
-                            <input type="text" dir="ltr" inputmode="decimal" class="text-input text-xs sm:text-sm font-semibold select-text col-redemption-input autofit-input p-0 text-center tracking-tight" data-id="${col.id}" data-col-index="${colIndex}" data-autofit="true" data-autofit-max="14" data-autofit-min="10" data-lang-aria-label="collateralRedemptionLabel" data-lang-title="collateralRedemptionLabel" placeholder="90,000" aria-label="${typeof t === 'function' ? t(lang, 'collateralRedemptionLabel') : 'Redemption'} (${colItemName})" title="${typeof t === 'function' ? t(lang, 'collateralRedemptionLabel') : 'Redemption'} (${colItemName})">
+                            <input type="text" dir="ltr" inputmode="decimal" class="text-input text-xs sm:text-sm font-semibold select-text col-redemption-input autofit-input p-0 text-center tracking-tight" data-id="${col.id}" data-col-index="${colIndex}" data-autofit="true" data-autofit-max="14" data-autofit-min="10" data-lang-aria-label="collateralRedemptionLabel" data-lang-title="collateralRedemptionLabel" placeholder="90,000" aria-label="${t(lang, 'collateralRedemptionLabel')} (${colItemName})" title="${t(lang, 'collateralRedemptionLabel')} (${colItemName})">
                         </div>
                     </div>
                     <div class="col-span-3 min-w-0">
-                        <label class="block text-[10.5px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1 whitespace-nowrap truncate" data-lang-key="colHeaderRate" data-lang-title="collateralRateLabel" title="${typeof t === 'function' ? t(lang, 'collateralRateLabel') : 'Interest Rate (%)'}">${typeof t === 'function' ? t(lang, 'colHeaderRate') : 'Rate'}</label>
+                        <label class="block text-[10.5px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1 whitespace-nowrap truncate" data-lang-key="colHeaderRate" data-lang-title="collateralRateLabel" title="${t(lang, 'collateralRateLabel')}">${t(lang, 'colHeaderRate')}</label>
                         <div class="input-group py-1 px-1.5">
-                            <input type="text" dir="ltr" inputmode="decimal" class="text-input text-xs sm:text-sm font-semibold select-text col-rate-input autofit-input p-0 text-center tracking-tight" data-id="${col.id}" data-col-index="${colIndex}" data-autofit="true" data-autofit-max="14" data-autofit-min="10" data-lang-aria-label="collateralRateLabel" data-lang-title="collateralRateLabel" placeholder="19.0" aria-label="${typeof t === 'function' ? t(lang, 'collateralRateLabel') : 'Rate'} (${colItemName})" title="${typeof t === 'function' ? t(lang, 'collateralRateLabel') : 'Rate'} (${colItemName})">
+                            <input type="text" dir="ltr" inputmode="decimal" class="text-input text-xs sm:text-sm font-semibold select-text col-rate-input autofit-input p-0 text-center tracking-tight" data-id="${col.id}" data-col-index="${colIndex}" data-autofit="true" data-autofit-max="14" data-autofit-min="10" data-lang-aria-label="collateralRateLabel" data-lang-title="collateralRateLabel" placeholder="19.0" aria-label="${t(lang, 'collateralRateLabel')} (${colItemName})" title="${t(lang, 'collateralRateLabel')} (${colItemName})">
                         </div>
                     </div>
                 </div>
@@ -162,24 +153,24 @@
 
             if (amountInput) {
                 amountInput.value = col.amount || '';
-                if (typeof autoFitInputText === 'function') autoFitInputText(amountInput, 14, 10);
+                autoFitInputText(amountInput, 14, 10);
             }
             if (redemptionInput) {
                 redemptionInput.value = col.redemption || '';
-                if (typeof autoFitInputText === 'function') autoFitInputText(redemptionInput, 14, 10);
+                autoFitInputText(redemptionInput, 14, 10);
             }
             if (rateInput) {
                 rateInput.value = col.rate || '';
-                if (typeof autoFitInputText === 'function') autoFitInputText(rateInput, 14, 10);
+                autoFitInputText(rateInput, 14, 10);
             }
 
             const validateColRedemption = () => {
-                const a = typeof safeParseFloat === 'function' ? safeParseFloat(amountInput?.value) : parseFloat(amountInput?.value);
-                const red = typeof safeParseFloat === 'function' ? safeParseFloat(redemptionInput?.value) : parseFloat(redemptionInput?.value);
+                const a = safeParseFloat(amountInput?.value);
+                const red = safeParseFloat(redemptionInput?.value);
                 const grp = redemptionInput?.parentElement;
                 const errEl = row.querySelector(`#col-redemption-error-${col.id}`);
                 const visErrEl = row.querySelector(`#col-redemption-visible-error-${col.id}`);
-                const msg = typeof t === 'function' ? t(lang, 'errorRedemptionExceedsNominal') : 'Redemption value cannot exceed nominal value';
+                const msg = t(lang, 'errorRedemptionExceedsNominal');
                 if (!isNaN(a) && a > 0 && !isNaN(red) && red > a) {
                     if (grp) grp.classList.add('error-state');
                     if (redemptionInput) {
@@ -197,7 +188,7 @@
                     if (redemptionInput) {
                         redemptionInput.removeAttribute('aria-invalid');
                         redemptionInput.removeAttribute('aria-describedby');
-                        redemptionInput.title = `${typeof t === 'function' ? t(lang, 'collateralRedemptionLabel') : ''} (${colItemName})`;
+                        redemptionInput.title = `${t(lang, 'collateralRedemptionLabel')} (${colItemName})`;
                     }
                     if (errEl) errEl.textContent = '';
                     if (visErrEl) {
@@ -208,96 +199,105 @@
             };
 
             const validateColRate = () => {
-                const r = typeof safeParseFloat === 'function' ? safeParseFloat(rateInput?.value) : parseFloat(rateInput?.value);
+                const r = safeParseFloat(rateInput?.value);
                 const grp = rateInput?.parentElement;
                 const errEl = row.querySelector(`#col-rate-error-${col.id}`);
-                if (!isNaN(r) && r > 100) {
+                // v2.9.28 (§11): a negative rate is invalid too (reachable
+                // only via programmatic sets — validateRateInput strips '-'
+                // from typed input — so this is defence-in-depth).
+                if (!isNaN(r) && (r > 100 || r < 0)) {
+                    const tooHigh = r > 100;
                     if (grp) grp.classList.add('error-state');
                     if (rateInput) {
                         rateInput.setAttribute('aria-invalid', 'true');
                         rateInput.setAttribute('aria-describedby', `col-rate-error-${col.id}`);
-                        rateInput.title = typeof t === 'function' ? t(lang, 'maxRate') : '';
+                        rateInput.title = t(lang, tooHigh ? 'maxRate' : 'minRate');
                     }
-                    if (errEl) errEl.textContent = `${colItemName}: ${typeof t === 'function' ? t(lang, 'maxRate') : ''}`;
+                    if (errEl) errEl.textContent = `${colItemName}: ${t(lang, tooHigh ? 'maxRate' : 'minRate')}`;
                 } else {
                     if (grp) grp.classList.remove('error-state');
                     if (rateInput) {
                         rateInput.removeAttribute('aria-invalid');
                         rateInput.removeAttribute('aria-describedby');
-                        rateInput.title = `${typeof t === 'function' ? t(lang, 'collateralRateLabel') : ''} (${colItemName})`;
+                        rateInput.title = `${t(lang, 'collateralRateLabel')} (${colItemName})`;
                     }
                     if (errEl) errEl.textContent = '';
                 }
             };
 
+            // v2.9.28 (§11): validate the rendered value too — render sets
+            // rateInput.value from the data (history restore, SS auto-fill)
+            // without dispatching input, so a bad stored rate showed no error.
+            validateColRate();
+
             if (amountInput) {
                 amountInput.addEventListener('input', (e) => {
-                    if (typeof formatCurrencyInput === 'function') formatCurrencyInput(e.target);
+                    formatCurrencyInput(e.target);
                     col.amount = e.target.value;
                     validateColRedemption();
                     recalcCollateralMetrics();
-                    if (typeof autoFitInputText === 'function') autoFitInputText(e.target, 14, 10);
+                    autoFitInputText(e.target, 14, 10);
                 });
             }
 
             if (redemptionInput) {
                 redemptionInput.addEventListener('input', (e) => {
-                    if (typeof formatCurrencyInput === 'function') formatCurrencyInput(e.target);
+                    formatCurrencyInput(e.target);
                     col.redemption = e.target.value;
                     validateColRedemption();
                     recalcCollateralMetrics();
-                    if (typeof autoFitInputText === 'function') autoFitInputText(e.target, 14, 10);
+                    autoFitInputText(e.target, 14, 10);
                 });
             }
 
             if (rateInput) {
                 rateInput.addEventListener('input', (e) => {
-                    if (typeof validateRateInput === 'function') validateRateInput(e.target);
+                    validateRateInput(e.target);
                     col.rate = e.target.value;
                     validateColRate();
                     recalcCollateralMetrics(true);
-                    if (typeof autoFitInputText === 'function') autoFitInputText(e.target, 14, 10);
+                    autoFitInputText(e.target, 14, 10);
                 });
                 rateInput.addEventListener('blur', (e) => {
-                    if (typeof formatRateInputBlur === 'function') formatRateInputBlur(e.target);
+                    formatRateInputBlur(e.target);
                     col.rate = e.target.value;
                     validateColRate();
                     recalcCollateralMetrics();
-                    if (typeof autoFitInputText === 'function') autoFitInputText(e.target, 14, 10);
+                    autoFitInputText(e.target, 14, 10);
                 });
             }
 
             if (removeBtn) {
                 removeBtn.addEventListener('click', () => {
-                    if (typeof haptic !== 'undefined') haptic('light');
+                    haptic('light');
                     row.classList.remove('item-enter');
                     row.classList.add('item-exit');
                     setTimeout(() => {
                         collaterals = collaterals.filter(c => c.id !== col.id);
                         renderCollaterals();
                         recalcCollateralMetrics();
-                        announceCollateralStatus((typeof t === 'function' ? t(lang, 'collateralRemoved') : 'Collateral removed').replace('{index}', colIndex));
+                        announceCollateralStatus((t(lang, 'collateralRemoved')).replace('{index}', colIndex));
                     }, 240);
                 });
             }
 
             if (clearBtn) {
                 clearBtn.addEventListener('click', () => {
-                    if (typeof haptic !== 'undefined') haptic('light');
+                    haptic('light');
                     col.amount = '';
                     col.redemption = '';
                     col.rate = '';
                     if (amountInput) {
                         amountInput.value = '';
-                        if (typeof autoFitInputText === 'function') autoFitInputText(amountInput, 12, 9.5);
+                        autoFitInputText(amountInput, 12, 9.5);
                     }
                     if (redemptionInput) {
                         redemptionInput.value = '';
-                        if (typeof autoFitInputText === 'function') autoFitInputText(redemptionInput, 12, 9.5);
+                        autoFitInputText(redemptionInput, 12, 9.5);
                     }
                     if (rateInput) {
                         rateInput.value = '';
-                        if (typeof autoFitInputText === 'function') autoFitInputText(rateInput, 12, 9.5);
+                        autoFitInputText(rateInput, 12, 9.5);
                     }
                     validateColRedemption();
                     validateColRate();
@@ -328,9 +328,9 @@
 
         if (Array.isArray(colList)) {
             colList.forEach(c => {
-                const a = (typeof safeParseFloat === 'function' ? safeParseFloat(c.amount) : parseFloat(c.amount)) || 0;
-                const r = (typeof safeParseFloat === 'function' ? safeParseFloat(c.rate) : parseFloat(c.rate)) || 0;
-                const red = typeof safeParseFloat === 'function' ? safeParseFloat(c.redemption) : parseFloat(c.redemption);
+                const a = (safeParseFloat(c.amount)) || 0;
+                const r = (safeParseFloat(c.rate)) || 0;
+                const red = safeParseFloat(c.redemption);
                 if (a > 0) {
                     totalCollateral += a;
                     hasCollateral = true;
@@ -357,7 +357,6 @@
         return {
             totalCollateral,
             maxRate,
-            totalMonthlyCdReturn: totalPeriodicCdReturn, // maintain property name for backward compatibility
             totalPeriodicCdReturn,
             accrualBasis: collateralAccrualBasis,
             hasCollateral,
@@ -407,6 +406,94 @@
         updateCollateralWarnings();
         updateCollateralCashflow();
         updateMaxLoanChip();
+        updateCollateralHoldAmount();
+    }
+
+    /**
+     * Updates the required collateral hold / block amount (مبلغ الحظر المطلوب).
+     * Rule: When 1 collateral is used, calculate:
+     *   Effective Rate = min(0.90, Redemption / Nominal)
+     *   Max Loan = min(Nominal * 0.90, Redemption)
+     *   Capped Loan = min(Current Loan Amount, Max Loan)
+     *   Hold Amount = min(Nominal, ceil(Capped Loan / (Effective Rate * 1000)) * 1000)
+     * When multiple collaterals (> 1) or none (0) are used, the hold amount hint is hidden.
+     */
+    /**
+     * v2.9.28 (§8c): the collateral hold amount, extracted from the three
+     * copies of the same 4-line formula (collaterals.js +
+     * selfsufficient.js x2). Pure extraction — no arithmetic change.
+     * Returns null when the inputs cannot produce a hold (callers treat
+     * null as "hide the hold row", their behaviour when guards fail).
+     */
+    function calculateHoldAmount(nominal, redemption, loanAmount) {
+        const n = Number(nominal) || 0, rawR = Number(redemption) || 0;
+        const r = rawR > 0 ? rawR : n * 0.90;
+        if (n <= 0 || r <= 0 || !(loanAmount > 0)) return null;
+        const effRate = Math.min(0.90, r / n);
+        if (effRate <= 0) return null;
+        const maxLoan = Math.min(n * 0.90, r);
+        const cappedLoan = Math.min(loanAmount, maxLoan);
+        return Math.min(n, Math.ceil(cappedLoan / (effRate * 1000)) * 1000);
+    }
+
+    function updateCollateralHoldAmount() {
+        const holdHint = document.getElementById('collateral-hold-hint');
+        const holdAmountEl = document.getElementById('collateral-hold-amount');
+        if (!holdHint) return;
+
+        if (_options.getLoanType() !== 'secured') {
+            holdHint.classList.add('hidden');
+            return;
+        }
+
+        const validCols = collaterals.filter(c => {
+            const amt = (safeParseFloat(c.amount)) || 0;
+            return amt > 0;
+        });
+
+        // Exactly one collateral required; hide if multiple or zero
+        if (validCols.length !== 1) {
+            holdHint.classList.add('hidden');
+            return;
+        }
+
+        const col = validCols[0];
+        const n = (safeParseFloat(col.amount)) || 0;
+        const rawR = (safeParseFloat(col.redemption)) || 0;
+        const r = rawR > 0 ? rawR : (n * 0.90);
+
+        if (n <= 0 || r <= 0) {
+            holdHint.classList.add('hidden');
+            return;
+        }
+
+        const formInputs = _options.getFormInputs();
+        let loanAmount = 0;
+        if (formInputs.amount && formInputs.amount.value) {
+            loanAmount = (safeParseFloat(formInputs.amount.value)) || 0;
+        }
+        if ((!loanAmount || isNaN(loanAmount) || loanAmount <= 0) && typeof _options.getLastResult === 'function') {
+            const lastRes = _options.getLastResult();
+            if (lastRes && lastRes.P) {
+                loanAmount = Number(lastRes.P) || 0;
+            }
+        }
+
+        if (loanAmount <= 0) {
+            holdHint.classList.add('hidden');
+            return;
+        }
+
+        const hold = calculateHoldAmount(n, r, loanAmount);
+        if (hold === null) {
+            holdHint.classList.add('hidden');
+            return;
+        }
+
+        if (holdAmountEl) {
+            holdAmountEl.textContent = displayFmt(hold);
+        }
+        holdHint.classList.remove('hidden');
     }
 
     function updateCollateralWarnings() {
@@ -423,13 +510,13 @@
         const formInputs = _options.getFormInputs();
         const lang = _options.getLang();
 
-        const enteredAmount = (typeof safeParseFloat === 'function' ? safeParseFloat(formInputs.amount?.value) : parseFloat(formInputs.amount?.value)) || 0;
-        const enteredRate = (typeof safeParseFloat === 'function' ? safeParseFloat(formInputs.rate?.value) : parseFloat(formInputs.rate?.value)) || 0;
+        const enteredAmount = (safeParseFloat(formInputs.amount?.value)) || 0;
+        const enteredRate = (safeParseFloat(formInputs.rate?.value)) || 0;
 
         if (wAmount) {
             if (totalCollateral > 0 && enteredAmount > maxAllowedLoan) {
                 const span = wAmount.querySelector('.warning-text');
-                if (span && typeof t === 'function') {
+                if (span) {
                     span.textContent = t(lang, 'warningExceeds90Collateral').replace('{max}', displayFmt(maxAllowedLoan));
                 }
                 wAmount.classList.remove('hidden');
@@ -441,7 +528,7 @@
         if (wRate) {
             if (maxRate > 0 && enteredRate > 0 && enteredRate < minRequiredRate) {
                 const span = wRate.querySelector('.warning-text');
-                if (span && typeof t === 'function') {
+                if (span) {
                     span.textContent = t(lang, 'warningBelowMinRate').replace('{min}', minRequiredRate.toFixed(2));
                 }
                 wRate.classList.remove('hidden');
@@ -449,6 +536,8 @@
                 wRate.classList.add('hidden');
             }
         }
+
+        updateCollateralHoldAmount();
     }
 
     function updateCollateralCashflow() {
@@ -465,7 +554,19 @@
         const lastRes = _options.getLastResult();
         const lang = _options.getLang();
 
-        const lastM = lastRes?.M || (typeof safeParseFloat === 'function' ? safeParseFloat(formInputs.installment?.value) : parseFloat(formInputs.installment?.value)) || 0;
+        // v2.9.23 (Stage 8): only trust lastRes.M when it matches the
+        // current inputs (same guard as the loan end-date hint). Without
+        // it, editing the loan after calculating showed a surplus/deficit
+        // for the OLD installment. A stale result falls back to the
+        // form's installment field.
+        const periodNow = parseInt(document.getElementById('loan-period')?.value, 10);
+        const freqNow = parseInt(document.getElementById('installment-freq')?.value, 10) || 1;
+        const startNow = document.getElementById('start-date-native')?.value || '';
+        const resMatches = !!(lastRes && lastRes.P
+            && periodNow === lastRes.N
+            && freqNow === (lastRes.freq || 1)
+            && startNow === (lastRes.startDate || ''));
+        const lastM = (resMatches ? lastRes.M : 0) || (safeParseFloat(formInputs.installment?.value)) || 0;
         const isQuarterly = accrualBasis === 'quarterly';
         const periodicInstallment = lastM; // Installment is already per-period (monthly or quarterly)
 
@@ -491,12 +592,12 @@
         const cdLabelEl = document.getElementById('cashflow-cd-return-label');
         const loanInstLabelEl = document.getElementById('cashflow-loan-inst-label');
 
-        if (cdLabelEl && typeof t === 'function') {
+        if (cdLabelEl) {
             const cdKey = isQuarterly ? 'cdQuarterlyReturnLabel' : 'cdMonthlyReturnLabel';
             cdLabelEl.textContent = t(lang, cdKey);
             cdLabelEl.setAttribute('data-lang-key', cdKey);
         }
-        if (loanInstLabelEl && typeof t === 'function') {
+        if (loanInstLabelEl) {
             const loanKey = isQuarterly ? 'loanInstallmentQuarterlyLabel' : 'loanInstallmentMonthlyLabel';
             loanInstLabelEl.textContent = t(lang, loanKey);
             loanInstLabelEl.setAttribute('data-lang-key', loanKey);
@@ -517,14 +618,14 @@
                 : 'cashflow-diff-deficit border p-1.5 rounded-lg flex flex-col justify-between min-h-[44px]';
         }
 
-        if (badgeEl && typeof t === 'function') {
+        if (badgeEl) {
             badgeEl.textContent = isSurplus ? t(lang, 'cashflowSurplusBadge') : t(lang, 'cashflowDeficitBadge');
             badgeEl.className = isSurplus
                 ? 'text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
                 : 'cashflow-badge-deficit text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap';
         }
 
-        if (explainEl && typeof t === 'function') {
+        if (explainEl) {
             explainEl.textContent = isSurplus
                 ? t(lang, 'cashflowSurplusExplain')
                 : t(lang, 'cashflowDeficitExplain');
@@ -555,7 +656,7 @@
         if (totalPeriodicCdReturn <= 0) return 0;
 
         const formInputs = _options.getFormInputs();
-        const rateVal = typeof safeParseFloat === 'function' ? safeParseFloat(formInputs.rate?.value) : parseFloat(formInputs.rate?.value);
+        const rateVal = safeParseFloat(formInputs.rate?.value);
         const periodVal = parseInt(formInputs.period?.value, 10);
         const freqVal = collateralAccrualBasis === 'quarterly' ? 3 : 1;
 
@@ -577,7 +678,7 @@
             const rawM = (i === 0)
                 ? (pCandidate / periodVal)
                 : (pCandidate * i * Math.pow(1 + i, periodVal) / (Math.pow(1 + i, periodVal) - 1));
-            return typeof round2 === 'function' ? round2(rawM) : Math.round(rawM * 100) / 100;
+            return round2(rawM);
         };
 
         while (pInt > 0 && (getM(pInt) - totalPeriodicCdReturn > 0.0049)) {
@@ -606,49 +707,43 @@
         }
     }
 
-    function applyMaxLoanAmount() {
-        const { maxLoan } = getCollateralSummary(collaterals);
+    // Shared tail for "apply a computed loan amount to the form": set the
+    // amount field, re-validate it, switch solve-for to installment, and
+    // ask the app to recalculate. Used by both applyMaxLoanAmount and
+    // applySelfCoveringLoanAmount (was a duplicated ~12-line block).
+    function applyLoanAmountValue(pVal) {
         const formInputs = _options.getFormInputs();
-        if (maxLoan <= 0 || !formInputs.amount) return;
+        if (!formInputs.amount) return false;
 
-        if (typeof haptic !== 'undefined') haptic('medium');
+        haptic('medium');
 
-        const pVal = Math.floor(maxLoan);
         formInputs.amount.value = pVal.toLocaleString('en-US');
         formInputs.amount.dispatchEvent(new Event('input', { bubbles: true }));
         if (typeof _options.validateInput === 'function') _options.validateInput('amount');
 
         const instRadio = document.querySelector('input[name="calc-target"][value="installment"]');
         if (instRadio && !instRadio.checked) {
-            instRadio.checked = true;
+            // v2.9.50 (F4): the checked state is set by setActiveKey, reached
+            // through the pill 'change' listener — no direct write here.
             instRadio.dispatchEvent(new Event('change', { bubbles: true }));
         }
 
         if (typeof _options.onRecalcRequired === 'function') {
             _options.onRecalcRequired();
         }
+        return true;
+    }
+
+    function applyMaxLoanAmount() {
+        const { maxLoan } = getCollateralSummary(collaterals);
+        if (maxLoan <= 0) return;
+        applyLoanAmountValue(Math.floor(maxLoan));
     }
 
     function applySelfCoveringLoanAmount() {
         const p = calculateSelfCoveringLoanAmount();
-        const formInputs = _options.getFormInputs();
-        if (p <= 0 || !formInputs.amount) return;
-
-        if (typeof haptic !== 'undefined') haptic('medium');
-
-        formInputs.amount.value = p.toLocaleString('en-US');
-        formInputs.amount.dispatchEvent(new Event('input', { bubbles: true }));
-        if (typeof _options.validateInput === 'function') _options.validateInput('amount');
-
-        const instRadio = document.querySelector('input[name="calc-target"][value="installment"]');
-        if (instRadio && !instRadio.checked) {
-            instRadio.checked = true;
-            instRadio.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-
-        if (typeof _options.onRecalcRequired === 'function') {
-            _options.onRecalcRequired();
-        }
+        if (p <= 0) return;
+        applyLoanAmountValue(p);
     }
 
     /**
@@ -661,25 +756,25 @@
         const addColBtn = document.getElementById('add-collateral-btn');
         if (addColBtn) {
             addColBtn.addEventListener('click', () => {
-                if (typeof haptic !== 'undefined') haptic('light');
+                haptic('light');
                 const newId = nextCollateralId++;
-                collaterals.push({ id: newId, amount: '', redemption: '', rate: '', period: '' });
+                collaterals.push({ id: newId, amount: '', redemption: '', rate: '' });
                 renderCollaterals(newId);
                 const lang = _options.getLang();
-                announceCollateralStatus((typeof t === 'function' ? t(lang, 'collateralAdded') : 'Collateral added').replace('{index}', collaterals.length));
+                announceCollateralStatus((t(lang, 'collateralAdded')).replace('{index}', collaterals.length));
             });
         }
 
         const clearColBtn = document.getElementById('clear-collateral-btn');
         if (clearColBtn) {
             clearColBtn.addEventListener('click', () => {
-                if (typeof haptic !== 'undefined') haptic('medium');
-                collaterals = [{ id: 1, amount: '', redemption: '', rate: '', period: '' }];
+                haptic('medium');
+                collaterals = [{ id: 1, amount: '', redemption: '', rate: '' }];
                 nextCollateralId = 2;
                 renderCollaterals();
                 recalcCollateralMetrics();
                 const lang = _options.getLang();
-                announceCollateralStatus(typeof t === 'function' ? t(lang, 'collateralsCleared') : 'Collaterals cleared');
+                announceCollateralStatus(t(lang, 'collateralsCleared'));
             });
         }
 
@@ -722,18 +817,26 @@
 
         if (monthlyBasisBtn) {
             monthlyBasisBtn.addEventListener('click', () => {
-                if (typeof haptic !== 'undefined') haptic('light');
+                haptic('light');
                 setAccrualBasis('monthly');
             });
         }
         if (quarterlyBasisBtn) {
             quarterlyBasisBtn.addEventListener('click', () => {
-                if (typeof haptic !== 'undefined') haptic('light');
+                haptic('light');
                 setAccrualBasis('quarterly');
             });
         }
 
         updateBasisButtonsUI(collateralAccrualBasis);
+
+        // v2.9.28 (§13e): the cashflow badge's initial text comes from JS,
+        // not hardcoded HTML — a fresh AR load must not read "Surplus".
+        // Surplus is the default state (matches the emerald styling); the
+        // real state is written by updateCollateralCashflow whenever the
+        // card becomes visible.
+        const badgeEl = document.getElementById('cashflow-badge');
+        if (badgeEl) badgeEl.textContent = t(_options.getLang(), 'cashflowSurplusBadge');
     }
 
     function setAccrualBasisExternal(basis) {
@@ -758,14 +861,14 @@
 
     function hasCollateralRedemptionErrors() {
         return collaterals.some(c => {
-            const a = typeof safeParseFloat === 'function' ? safeParseFloat(c.amount) : parseFloat(c.amount);
-            const red = typeof safeParseFloat === 'function' ? safeParseFloat(c.redemption) : parseFloat(c.redemption);
+            const a = safeParseFloat(c.amount);
+            const red = safeParseFloat(c.redemption);
             return !isNaN(a) && a > 0 && !isNaN(red) && red > a;
         });
     }
 
     function resetCollateralsState() {
-        collaterals = [{ id: 1, amount: '', redemption: '', rate: '', period: '' }];
+        collaterals = [{ id: 1, amount: '', redemption: '', rate: '' }];
         nextCollateralId = 2;
         setAccrualBasisExternal('monthly');
         renderCollaterals();
@@ -795,20 +898,21 @@
         updateCashflow: updateCollateralCashflow,
         updateMaxLoanChip: updateMaxLoanChip,
         updateSelfCoveringChip: updateMaxLoanChip,
+        updateHold: updateCollateralHoldAmount,
         applyMaxLoanAmount: applyMaxLoanAmount,
         applySelfCoveringLoanAmount: applySelfCoveringLoanAmount,
         init: initCollaterals
     };
 
     // Backward-compatible global bindings
-    window.getCollaterals = getCollaterals;
-    window.setMainCollateralsFromCd1 = setMainCollateralsFromCd1;
     window.renderCollaterals = renderCollaterals;
     window.recalcCollateralMetrics = recalcCollateralMetrics;
     window.updateCollateralWarnings = updateCollateralWarnings;
     window.updateCollateralCashflow = updateCollateralCashflow;
     window.updateMaxLoanChip = updateMaxLoanChip;
     window.updateSelfCoveringChip = updateMaxLoanChip;
+    window.updateCollateralHoldAmount = updateCollateralHoldAmount;
+    window.calculateHoldAmount = calculateHoldAmount;
     window.applyMaxLoanAmount = applyMaxLoanAmount;
     window.applySelfCoveringLoanAmount = applySelfCoveringLoanAmount;
     window.getCollateralAccrualBasis = () => collateralAccrualBasis;

@@ -140,15 +140,15 @@ function testSafeParseFloat() {
     TestRunner.assertTrue(Number.isNaN(safeParseFloat(undefined)), 'safeParseFloat(undefined) returns NaN');
 }
 
-function testGetFormattedDate() {
-    console.log('Testing getFormattedDate()...');
+function testFormatDisplayDate() {
+    console.log('Testing formatDisplayDate()...');
 
-    TestRunner.assertEqual(getFormattedDate(new Date(2026, 0, 15)), '15/01/2026', 'getFormattedDate(2026-01-15) = "15/01/2026"');
-    TestRunner.assertEqual(getFormattedDate(new Date(2026, 4, 5)), '05/05/2026', 'getFormattedDate(2026-05-05) pads single digits');
-    TestRunner.assertEqual(getFormattedDate(new Date(2024, 1, 29)), '29/02/2024', 'getFormattedDate handles leap day');
-    TestRunner.assertEqual(getFormattedDate(null), '', 'getFormattedDate(null) = ""');
-    TestRunner.assertEqual(getFormattedDate(undefined), '', 'getFormattedDate(undefined) = ""');
-    TestRunner.assertEqual(getFormattedDate(new Date('invalid')), '', 'getFormattedDate(invalid date) = ""');
+    TestRunner.assertEqual(formatDisplayDate(new Date(2026, 0, 15)), '15/01/2026', 'formatDisplayDate(2026-01-15) = "15/01/2026"');
+    TestRunner.assertEqual(formatDisplayDate(new Date(2026, 4, 5)), '05/05/2026', 'formatDisplayDate(2026-05-05) pads single digits');
+    TestRunner.assertEqual(formatDisplayDate(new Date(2024, 1, 29)), '29/02/2024', 'formatDisplayDate handles leap day');
+    TestRunner.assertEqual(formatDisplayDate(null), '', 'formatDisplayDate(null) = ""');
+    TestRunner.assertEqual(formatDisplayDate(undefined), '', 'formatDisplayDate(undefined) = ""');
+    TestRunner.assertEqual(formatDisplayDate(new Date('invalid')), '', 'formatDisplayDate(invalid date) = ""');
 }
 
 function testGetQuarterEndDate() {
@@ -295,6 +295,95 @@ function testCalculatePeriodStampDutyInt() {
     TestRunner.assertEqual(resFallback.stampChargeInt, 4000, 'Falls back to openingBalInt when highest principal map is empty');
 }
 
+function testDays360FebEnd() {
+    console.log('Testing days360() - February-end (NASD 30/360)...');
+
+    // Regression #2: Feb-end counts as 30, not 28/29
+    TestRunner.assertEqual(days360(new Date(2026, 1, 28), new Date(2026, 2, 30)), 30, 'days360: Feb 28 2026 to Mar 30 2026 = 30 days');
+    TestRunner.assertEqual(days360(new Date(2024, 1, 29), new Date(2024, 2, 30)), 30, 'days360: Feb 29 2024 (leap) to Mar 30 2024 = 30 days');
+    TestRunner.assertEqual(days360(new Date(2026, 1, 28), new Date(2026, 3, 30)), 60, 'days360: Feb 28 2026 to Apr 30 2026 = 60 days');
+    TestRunner.assertEqual(days360(new Date(2026, 1, 28), new Date(2026, 2, 31)), 30, 'days360: Feb 28 2026 to Mar 31 2026 = 30 days');
+    // Feb-end as end date only counts as 30 when start was also Feb-end
+    TestRunner.assertEqual(days360(new Date(2026, 0, 31), new Date(2026, 1, 28)), 28, 'days360: Jan 31 2026 to Feb 28 2026 = 28 days');
+}
+
+function testStampDutyLongFirstPeriod() {
+    console.log('Testing calculatePeriodStampDutyInt() - long first period spanning two quarter-ends...');
+
+    // Regression #1: booking 1 Dec 2026 -> M1 5 Apr 2027 crosses 31 Dec (2026-Q4)
+    // and 31 Mar (2027-Q1). P = 500,000 = 50,000,000 piastres, stamp 0.2%:
+    // per quarter 50,000,000 * 0.002 / 4 = 25,000 piastres, x2 quarters = 50,000.
+    const processed = new Set();
+    const res = calculatePeriodStampDutyInt({
+        currentDate: new Date(2027, 3, 5),
+        prevDate: new Date(2026, 11, 1),
+        openingBalInt: 50000000,
+        stampRate: 0.2,
+        quarterHighestPrincipalInt: {},
+        processedQuarters: processed
+    });
+    TestRunner.assertTrue(res.hasStamp, 'Long first period hasStamp is true');
+    TestRunner.assertEqual(res.stampChargeInt, 50000, 'Long first period charges both quarter-ends (50,000 piastres = 500.00)');
+    TestRunner.assertTrue(processed.has('2026-Q4'), '2026-Q4 is marked processed');
+    TestRunner.assertTrue(processed.has('2027-Q1'), '2027-Q1 is marked processed');
+
+    // Same period again must not double-charge
+    const resAgain = calculatePeriodStampDutyInt({
+        currentDate: new Date(2027, 3, 5),
+        prevDate: new Date(2026, 11, 1),
+        openingBalInt: 50000000,
+        stampRate: 0.2,
+        quarterHighestPrincipalInt: {},
+        processedQuarters: processed
+    });
+    TestRunner.assertEqual(resAgain.stampChargeInt, 0, 'Already-processed quarters are not charged twice');
+
+    // Schedule-level: quarterly loan booked 1 Dec 2026, M1 5 Apr 2027
+    const sched = generateSchedule(
+        { P: 500000, R: 10, N: 4, M: 130000 },
+        { bookingDate: new Date(2026, 11, 1), m1_Date: new Date(2027, 3, 5), isAdvanced: true },
+        0.2, 3
+    );
+    TestRunner.assertTrue(sched.totalStamp >= 500, 'Schedule total stamp includes both crossed quarters (>= 500)');
+}
+
+function testCalculateLoanRateZeroTolerance() {
+    console.log('Testing calculateLoan() rate - rounded 0% installment...');
+
+    // Regression #4: 100,000 / 12, rounded installment 8,333.33 (total 99,999.96)
+    const res = calculateLoan({ amount: '100000', period: '12', installment: '8333.33' }, 'rate');
+    TestRunner.assertTrue(res.valid, 'Rounded 0% installment is valid');
+    TestRunner.assertEqual(res.R, 0, 'Rounded 0% installment solves to rate 0');
+
+    // A genuinely positive rate must not be mistaken for 0%
+    const resPos = calculateLoan({ amount: '100000', period: '12', installment: '8400' }, 'rate');
+    TestRunner.assertTrue(resPos.valid, 'Positive-rate loan is valid');
+    TestRunner.assertTrue(resPos.R > 0, 'Positive-rate loan solves to rate > 0');
+}
+
+function testEarlySettlementFeeValidation() {
+    console.log('Testing calculateEarlySettlement() - fee bounds...');
+
+    const loanData = { P: 100000, R: 12, N: 12, M: 8884.88 };
+    const dates = { bookingDate: new Date(2024, 0, 15), m1_Date: new Date(2024, 2, 5), isAdvanced: false };
+    const { schedule } = generateSchedule(loanData, dates, 0);
+    const settlementDate = new Date(2024, 8, 10);
+
+    // Regression #3: negative fee must be rejected, not reduce the total
+    const resNeg = calculateEarlySettlement(schedule, settlementDate, -5, 12, 0);
+    TestRunner.assertFalse(resNeg.valid, 'Negative settlement fee is invalid');
+    TestRunner.assertEqual(resNeg.error, 'invalid_fee', 'Negative fee error is invalid_fee');
+
+    // Fee over 100% must be rejected
+    const resOver = calculateEarlySettlement(schedule, settlementDate, 150, 12, 0);
+    TestRunner.assertFalse(resOver.valid, 'Settlement fee over 100% is invalid');
+    TestRunner.assertEqual(resOver.error, 'invalid_fee', 'Over-100% fee error is invalid_fee');
+
+    // Boundary fees are accepted
+    TestRunner.assertTrue(calculateEarlySettlement(schedule, settlementDate, 0, 12, 0).valid, 'Settlement fee 0% is valid');
+    TestRunner.assertTrue(calculateEarlySettlement(schedule, settlementDate, 100, 12, 0).valid, 'Settlement fee 100% is valid');
+}
+
 function testDays360() {
     console.log('Testing days360()...');
 
@@ -376,6 +465,82 @@ function testDateIsValid() {
         TestRunner.assertTrue(dateIsValidZeroBased(2026, 11, 31), 'dateIsValidZeroBased: Dec 31, 2026 is valid (month index 11)');
         TestRunner.assertFalse(dateIsValidZeroBased(2026, 12, 1), 'dateIsValidZeroBased: Month index 12 is invalid');
     }
+}
+
+function testDateUtils() {
+    console.log('Testing date-utils.js (F12)...');
+
+    // parseISODate: strict — rollover and garbage return null (never Invalid Date).
+    TestRunner.assertEqual(formatISODate(parseISODate('2026-02-28')), '2026-02-28', 'parseISODate valid');
+    TestRunner.assertEqual(parseISODate('2026-02-31'), null, 'parseISODate rollover Feb 31 -> null');
+    TestRunner.assertEqual(parseISODate('2026-13-01'), null, 'parseISODate month 13 -> null');
+    TestRunner.assertEqual(parseISODate('garbage'), null, 'parseISODate garbage -> null');
+    TestRunner.assertEqual(parseISODate(''), null, 'parseISODate empty -> null');
+    TestRunner.assertEqual(parseISODate(null), null, 'parseISODate null -> null');
+    TestRunner.assertEqual(parseISODate('2026-2-8'), null, 'parseISODate unpadded -> null (strict)');
+    TestRunner.assertEqual(formatISODate(parseISODate('2024-02-29')), '2024-02-29', 'parseISODate leap day');
+
+    // parseDisplayDate: strict DD/MM/YYYY; strips a stray LRM defensively.
+    TestRunner.assertEqual(formatISODate(parseDisplayDate('05/03/2026')), '2026-03-05', 'parseDisplayDate valid');
+    TestRunner.assertEqual(formatISODate(parseDisplayDate('‎05‎/‎03‎/‎2026')), '2026-03-05', 'parseDisplayDate strips LRM');
+    TestRunner.assertEqual(parseDisplayDate('31/04/2026'), null, 'parseDisplayDate rollover Apr 31 -> null');
+    TestRunner.assertEqual(formatISODate(parseDisplayDate('5/3/2026')), '2026-03-05', 'parseDisplayDate accepts 1-digit day/month');
+    TestRunner.assertEqual(parseDisplayDate('05/03/0999'), null, 'parseDisplayDate year 0999 -> null');
+    TestRunner.assertEqual(parseDisplayDate('garbage'), null, 'parseDisplayDate garbage -> null');
+
+    // formatISODate / formatDisplayDate.
+    TestRunner.assertEqual(formatISODate(new Date(2026, 0, 5)), '2026-01-05', 'formatISODate');
+    TestRunner.assertEqual(formatDisplayDate(new Date(2026, 0, 5)), '05/01/2026', 'formatDisplayDate');
+    TestRunner.assertEqual(formatISODate(new Date(NaN)), '', 'formatISODate invalid -> empty');
+    TestRunner.assertEqual(formatDisplayDate(null), '', 'formatDisplayDate null -> empty');
+
+    // isoFromParts / dateToISO.
+    TestRunner.assertEqual(isoFromParts(2026, 1, 5), '2026-01-05', 'isoFromParts');
+    TestRunner.assertEqual(dateToISO(5, 1, 2026), '2026-01-05', 'dateToISO');
+    TestRunner.assertEqual(dateToISO(31, 12, 2025), '2025-12-31', 'dateToISO Dec 31');
+
+    // compareISO / dateCompareISO (lexicographic).
+    TestRunner.assertTrue(compareISO('2026-01-05', '2026-01-06') < 0, 'compareISO earlier < later');
+    TestRunner.assertTrue(compareISO('2026-01-06', '2026-01-05') > 0, 'compareISO later > earlier');
+    TestRunner.assertEqual(compareISO('2026-01-05', '2026-01-05'), 0, 'compareISO equal = 0');
+    TestRunner.assertEqual(dateCompareISO('2026-01-05', '2026-01-05'), 0, 'dateCompareISO alias');
+
+    // dateIsWithinRange (2000-01-01 .. 2099-12-31).
+    TestRunner.assertTrue(dateIsWithinRange('2000-01-01'), 'range min inclusive');
+    TestRunner.assertFalse(dateIsWithinRange('1999-12-31'), 'range below min');
+    TestRunner.assertTrue(dateIsWithinRange('2099-12-31'), 'range max inclusive');
+    TestRunner.assertFalse(dateIsWithinRange('2100-01-01'), 'range above max');
+
+    // dateNum.
+    TestRunner.assertEqual(dateNum(new Date(2026, 0, 5)), 20260105, 'dateNum');
+
+    // getFirstInstallmentDate (FIELD-DEFAULT rule only).
+    TestRunner.assertEqual(formatISODate(getFirstInstallmentDate(new Date(2026, 0, 15), 1)), '2026-03-05', 'M1 monthly Jan 15 -> Mar 5');
+    TestRunner.assertEqual(formatISODate(getFirstInstallmentDate(new Date(2026, 0, 15), 3)), '2026-05-05', 'M1 quarterly Jan 15 -> May 5');
+    TestRunner.assertEqual(formatISODate(getFirstInstallmentDate(new Date(2026, 1, 26), 3)), '2026-06-05', 'M1 quarterly Feb 26 -> Jun 5');
+    TestRunner.assertEqual(formatISODate(getFirstInstallmentDate(new Date(2025, 11, 31), 1)), '2026-02-05', 'M1 Dec 31 -> Feb 5 (year rollover)');
+
+    // dateBuildValue is plain since F13 (no LRM).
+    TestRunner.assertEqual(dateBuildValue('05', '03', '2026', false), '05/03/2026', 'dateBuildValue plain');
+    TestRunner.assertEqual(dateBuildValue('05', '03', '2026', false).length, 10, 'dateBuildValue length 10');
+
+    // dateParseSegments.
+    const segs = dateParseSegments('05/03/2026');
+    TestRunner.assertEqual(segs.day, '05', 'dateParseSegments day');
+    TestRunner.assertEqual(segs.month, '03', 'dateParseSegments month');
+    TestRunner.assertEqual(segs.year, '2026', 'dateParseSegments year');
+    const segsPh = dateParseSegments('DD/MM/YYYY');
+    TestRunner.assertEqual(segsPh.day, '', 'dateParseSegments placeholder day empty');
+
+    // formatDateTime.
+    TestRunner.assertEqual(formatDateTime(new Date(2026, 0, 5, 14, 30)), '05/01/2026 14:30', 'formatDateTime');
+    TestRunner.assertEqual(formatDateTime(null), '', 'formatDateTime null -> empty');
+
+    // normalizeConstraint + isValidDateParts.
+    TestRunner.assertEqual(formatISODate(normalizeConstraint('05/03/2026')), '2026-03-05', 'normalizeConstraint display string');
+    TestRunner.assertEqual(normalizeConstraint('garbage'), null, 'normalizeConstraint garbage -> null');
+    TestRunner.assertTrue(isValidDateParts(2026, 0, 15), 'isValidDateParts Jan 15');
+    TestRunner.assertFalse(isValidDateParts(2026, 1, 29), 'isValidDateParts Feb 29 2026 invalid');
 }
 
 function testCalculateLoanInstallment() {
@@ -1023,11 +1188,14 @@ function testEvaluateTdLoanCandidate() {
     TestRunner.assertTrue(resCd.availableCdInterest > 0, 'availableCdInterest > 0 when CD accrual dates fall before M1');
 
     // Test 5: Custom maxAllowedLoan and collateral limit check
+    // Over-cap candidates are rejected (valid:false), not returned as
+    // valid solutions with a flag — see the TD-limit fix.
     const collateralParams = { ...defaultParams, maxAllowedLoan: 400000 };
     const resExceed = evaluateTdLoanCandidate(500000, collateralParams);
-    TestRunner.assertTrue(resExceed !== null && resExceed.valid, 'Candidate evaluates with custom maxAllowedLoan');
+    TestRunner.assertTrue(resExceed !== null && !resExceed.valid, 'Over-cap candidate returns valid:false, not a valid solution');
     TestRunner.assertEqual(resExceed.maxAllowedLoan, 400000, 'Custom maxAllowedLoan is respected');
     TestRunner.assertTrue(resExceed.exceedsCollateralLimit, 'exceedsCollateralLimit is true when grossLoan > maxAllowedLoan');
+    TestRunner.assertTrue(resExceed.grossLoan > 400000, 'Over-cap grossLoan is reported');
 }
 
 function testSolveTdLoanMultiCollateral() {
@@ -1080,6 +1248,78 @@ function testSolveTdLoanMultiCollateral() {
     TestRunner.assertEqual(resMixed.maxAllowedLoan, 1250000, 'Combined max loan is 800k + 450k = 1,250,000');
 }
 
+function testSolveRateNewton() {
+    console.log('Testing solveRateNewton() - derivative + residual check...');
+
+    // Derivative check: coded df must match the numeric derivative of
+    // f(i) = M * (1 - (1+i)^-N) / i - P at i = 0.01, P = 100000, N = 12.
+    // f'(i) = (M / i) * (N * (1+i)^(-N-1) - (1 - (1+i)^-N) / i)
+    const P = 100000, N = 12, M = 8791.59, i0 = 0.01;
+    const f = (i) => M * (1 - Math.pow(1 + i, -N)) / i - P;
+    const h = 0.000001;
+    const numericDf = (f(i0 + h) - f(i0 - h)) / (2 * h);
+    const analyticDf = (M / i0) * (N * Math.pow(1 + i0, -N - 1) - (1 - Math.pow(1 + i0, -N)) / i0);
+    TestRunner.assertApproxEqual(analyticDf, numericDf, Math.abs(numericDf) * 0.001, 'Newton derivative matches numeric derivative (within 0.1%)');
+
+    // Accuracy sweep: for known rates, Newton must recover the rate.
+    const cases = [
+        { P: 100000, N: 12, rate: 10, freq: 1 },
+        { P: 100000, N: 60, rate: 8, freq: 1 },
+        { P: 500000, N: 24, rate: 22, freq: 1 },
+        { P: 500000, N: 8, rate: 22, freq: 3 },
+        { P: 10000, N: 12, rate: 150, freq: 1 },
+        { P: 100000, N: 600, rate: 5, freq: 1 }
+    ];
+    cases.forEach((c) => {
+        const i = c.rate / 100 * (c.freq / 12);
+        const inst = c.P * i * Math.pow(1 + i, c.N) / (Math.pow(1 + i, c.N) - 1);
+        const solved = solveRateNewton(c.P, c.N, inst, c.freq);
+        TestRunner.assertTrue(solved !== null, `Newton converges for rate ${c.rate}% N=${c.N} freq=${c.freq}`);
+        if (solved !== null) {
+            TestRunner.assertApproxEqual(solved, c.rate, 0.05, `Newton recovers rate ${c.rate}% (got ${solved})`);
+        }
+    });
+
+    // calculateLoan solve-for-rate must agree with bisection fallback
+    // even where Newton is the first solver tried.
+    const rRes = calculateLoan({ amount: '100000', period: '12', installment: '8791.59' }, 'rate');
+    TestRunner.assertTrue(rRes.valid, 'Rate solve via Newton is valid');
+    TestRunner.assertApproxEqual(rRes.R, 10, 0.1, 'Rate solve via Newton ≈ 10%');
+}
+
+function testTdLoanCollateralLimit() {
+    console.log('Testing solveTdLoan() - collateral limit...');
+
+    const bookingDate = new Date(2026, 0, 15);
+    const m1_Date = new Date(2026, 1, 15);
+    const dates = { bookingDate, m1_Date, isAdvanced: true };
+
+    // TD 1,000,000 @ 20%, loan 10%, 36 months: the first candidate the
+    // solver tries has gross ~1,021,213, above the 90% cap (900,000).
+    // That candidate must NOT be returned as valid. The solver must
+    // step down to a cap-compliant solution instead.
+    const res = solveTdLoan(1000000, 20, 10, 36, dates, 0, 0);
+    TestRunner.assertTrue(res.valid, 'TD loan still solves after stepping down to the cap');
+    TestRunner.assertFalse(res.exceedsCollateralLimit, 'Returned TD loan does not exceed the limit');
+    TestRunner.assertEqual(res.maxAllowedLoan, 900000, 'Max allowed loan is 900,000');
+    TestRunner.assertTrue(res.grossLoan <= 900000, 'Returned grossLoan is within the 900,000 cap (was 1,021,213 before the fix)');
+    TestRunner.assertEqual(res.grossLoan, 900000, 'Solver steps down to exactly the cap when that is the largest compliant loan');
+
+    // Redemption cap: collateral 1,000,000 with redemption 500,000 caps
+    // the loan at 500,000, not 900,000.
+    const resRed = solveTdLoan([{ amount: 1000000, redemption: 500000, rate: 20 }], 20, 10, 36, dates, 0, 0);
+    TestRunner.assertTrue(resRed.valid, 'Redemption-capped TD loan still solves');
+    TestRunner.assertEqual(resRed.maxAllowedLoan, 500000, 'Redemption cap is 500,000');
+    TestRunner.assertTrue(resRed.grossLoan <= 500000, 'Returned grossLoan is within the redemption cap');
+    TestRunner.assertFalse(resRed.exceedsCollateralLimit, 'Redemption-capped loan does not exceed the limit');
+
+    // A case that fits under the cap must still solve (standard case).
+    const resOk = solveTdLoan(1000000, 20, 22, 36, dates, 0.2, 1);
+    TestRunner.assertTrue(resOk.valid, 'Under-cap TD loan still solves');
+    TestRunner.assertFalse(resOk.exceedsCollateralLimit, 'Under-cap TD loan does not exceed the limit');
+    TestRunner.assertTrue(resOk.grossLoan <= 900000, 'Under-cap grossLoan is within the limit');
+}
+
 function runAllTests() {
     TestRunner.reset();
 
@@ -1092,7 +1332,7 @@ function runAllTests() {
     testRoundInt();
     testFmt();
     testSafeParseFloat();
-    testGetFormattedDate();
+    testFormatDisplayDate();
     testGetQuarterEndDate();
     testCountCdPaymentsBeforeM1();
     testQuarterEndInRange();
@@ -1100,8 +1340,13 @@ function runAllTests() {
 
     // Date tests
     testDays360();
+    testDays360FebEnd();
+    testStampDutyLongFirstPeriod();
+    testCalculateLoanRateZeroTolerance();
+    testEarlySettlementFeeValidation();
     testGetQuarterKey();
     testDateIsValid();
+    testDateUtils();
 
     // Core calculation tests
     testCalculateLoanInstallment();
@@ -1147,6 +1392,10 @@ function runAllTests() {
 
     // Quarterly Rate Solving & Pre-M1 Settlement test
     testQuarterlyRateSolvingAndEarlySettlementPreM1();
+
+    // Newton solver & TD collateral-limit tests
+    testSolveRateNewton();
+    testTdLoanCollateralLimit();
 
     console.log('\n=== Test Results ===');
 

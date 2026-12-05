@@ -27,7 +27,7 @@
             if (desktopPopover && !desktopPopover.classList.contains('hidden')) {
                 return true;
             }
-            if (typeof window !== 'undefined' && typeof window.isDatePickerOpen === 'function' && window.isDatePickerOpen()) {
+            if (typeof window !== 'undefined'  && window.isDatePickerOpen()) {
                 return true;
             }
             return false;
@@ -36,6 +36,18 @@
         function isMobileOrTouch() {
             return window.innerWidth < 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
         }
+
+        // v2.9.22 (Stage 7): one scrollbar-width computation, shared with
+        // ui.js (showToast inherits the modal's scrollbar padding). It
+        // was recomputed in three places and had already drifted once.
+        function getScrollbarWidth() {
+            if (isMobileOrTouch()) return 0;
+            const supportsScrollbarGutter = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('scrollbar-gutter', 'stable');
+            if (supportsScrollbarGutter) return 0;
+            return Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+        }
+        window.getScrollbarWidth = getScrollbarWidth;
+        window.isTouchOrMobile = isMobileOrTouch;
 
         function release() {
             const wasMobile = document.body.style.position === 'fixed';
@@ -94,19 +106,23 @@
             } else {
                 // Desktop: scrollbar-gutter: stable (via CSS media query) handles gutter preservation.
                 // For older browsers without scrollbar-gutter support, manually compensate padding.
-                const supportsScrollbarGutter = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('scrollbar-gutter', 'stable');
-                const scrollbarWidth = supportsScrollbarGutter ? 0 : Math.max(0, window.innerWidth - docEl.clientWidth);
+                const scrollbarWidth = getScrollbarWidth();
 
                 if (scrollbarWidth > 0) {
+                    // v2.9.19 (F8): in RTL the scrollbar is on the LEFT,
+                    // so the compensation goes on paddingLeft — the old
+                    // code always used paddingRight and shifted content
+                    // the wrong way. (release() already clears both sides.)
+                    const padProp = document.documentElement.dir === 'rtl' ? 'paddingLeft' : 'paddingRight';
                     const pad = `${scrollbarWidth}px`;
-                    document.body.style.paddingRight = pad;
+                    document.body.style[padProp] = pad;
                     const nav = document.querySelector('nav');
-                    if (nav) nav.style.paddingRight = pad;
+                    if (nav) nav.style[padProp] = pad;
                     const updateBanner = document.getElementById('update-banner');
-                    if (updateBanner) updateBanner.style.paddingRight = pad;
+                    if (updateBanner) updateBanner.style[padProp] = pad;
                     const messageBox = document.getElementById('message-box');
                     if (messageBox && !messageBox.classList.contains('hidden')) {
-                        messageBox.style.paddingRight = pad;
+                        messageBox.style[padProp] = pad;
                     }
                 }
             }
@@ -192,6 +208,12 @@
             return modalStack.includes(modalId);
         }
 
+        // v2.9.18 (#28): whether ANY modal is open. The focus restore in
+        // toggleModal must not run while another modal is on top.
+        function isAnyOpen() {
+            return modalStack.length > 0;
+        }
+
         function closeTopModal() {
             if (modalStack.length === 0) return false;
             const topId = modalStack[modalStack.length - 1];
@@ -214,37 +236,82 @@
             });
         }
 
-        return { push, pop, isOpen, closeTopModal, init };
+        return { push, pop, isOpen, isAnyOpen, closeTopModal, init };
     })();
 
     /* ================= SWIPE DISMISS & MODAL TOGGLING ================= */
-    let activeModalSwipeListeners = null;
-
+    // v2.9.18 (#29): the swipe cleanup lives on the modal itself, not in
+    // one global slot. The old single slot meant a second modal opened
+    // on top got NO swipe handler (the first modal's was still active),
+    // and closing the first removed the only handler.
     function attachModalSwipeDismiss(modal) {
-        if (activeModalSwipeListeners) return;
+        if (modal._swipeCleanup) return;
 
         const container = modal.querySelector('.modal-container');
         if (!container) return;
-        const scrollable = container.querySelector('.overflow-y-auto') || container;
+        // v2.9.6: resolve the real scroll area lazily. The old code grabbed
+        // the first .overflow-y-auto at attach time; the i-Score modal's list
+        // had no such class (it scrolls via .iscore-scroll-area), so the
+        // guard fell back to the container itself — whose scrollTop is always
+        // 0 — and every downward swipe dismissed the modal, even mid-list.
+        // Dropdown menus also carry .overflow-y-auto, so they are skipped.
+        const getScrollable = () => {
+            const dedicated = container.querySelector('.iscore-scroll-area');
+            if (dedicated) return dedicated;
+            const candidates = container.querySelectorAll('.overflow-y-auto');
+            for (const el of candidates) {
+                if (!el.closest('[role="listbox"]')) return el;
+            }
+            return container;
+        };
 
         let startY = 0;
         let startX = 0;
+        let currentY = 0;
         let isTrackingSwipe = false;
+        let isDragging = false;
 
         const onTouchStart = (e) => {
             if (e.touches.length !== 1) return;
             // Only trigger pull-down if at top of scroll
-            if (scrollable && scrollable.scrollTop > 0) return;
+            if (getScrollable().scrollTop > 0) return;
 
             startY = e.touches[0].clientY;
             startX = e.touches[0].clientX;
+            currentY = startY;
             isTrackingSwipe = true;
+            isDragging = false;
+            container.style.transition = 'none';
+        };
+
+        // v2.9.19 (F7): drag-follow, ported from the deleted ui.js
+        // initSwipeToClose() — the sheet follows the finger while it is
+        // pulled down, instead of only vanishing on release.
+        const onTouchMove = (e) => {
+            if (!isTrackingSwipe) return;
+            if (window.innerWidth >= 768) return;
+            const scrollable = getScrollable();
+            if (scrollable && scrollable.scrollTop > 0 && !isDragging) return;
+
+            currentY = e.touches[0].clientY;
+            const currentX = e.touches[0].clientX;
+            const diff = currentY - startY;
+            const diffX = Math.abs(currentX - startX);
+
+            if (diff > 10 && diff > diffX * 1.2 && (!scrollable || scrollable.scrollTop <= 0)) {
+                if (e.cancelable) e.preventDefault();
+                isDragging = true;
+                container.style.transform = `translateY(${diff}px)`;
+            }
         };
 
         const onTouchEnd = (e) => {
             if (!isTrackingSwipe) return;
-            if (scrollable && scrollable.scrollTop > 0) {
+            if (getScrollable().scrollTop > 0) {
                 isTrackingSwipe = false;
+                isDragging = false;
+                container.style.transition = '';
+                container.style.transform = '';
                 return;
             }
             const endY = e.changedTouches[0]?.clientY || 0;
@@ -254,29 +321,100 @@
 
             // If pulled downward at least 120px and mostly vertical
             if (deltaY > 120 && deltaY > deltaX * 1.5) {
-                if (typeof window.haptic === 'function') window.haptic('light');
+                container.style.transition = 'transform 0.3s ease-out';
+                container.style.transform = 'translateY(100%)';
+                window.haptic('light');
                 toggleModal(modal, false);
+                setTimeout(() => {
+                    container.style.transform = '';
+                    container.style.transition = '';
+                }, 300);
+            } else {
+                container.style.transition = 'transform 0.3s ease-out';
+                container.style.transform = '';
             }
             isTrackingSwipe = false;
+            isDragging = false;
         };
 
         container.addEventListener('touchstart', onTouchStart, { passive: true });
+        container.addEventListener('touchmove', onTouchMove, { passive: false });
         container.addEventListener('touchend', onTouchEnd, { passive: true });
 
-        activeModalSwipeListeners = () => {
+        modal._swipeCleanup = () => {
             container.removeEventListener('touchstart', onTouchStart);
+            container.removeEventListener('touchmove', onTouchMove);
             container.removeEventListener('touchend', onTouchEnd);
-            activeModalSwipeListeners = null;
+            container.style.transform = '';
+            container.style.transition = '';
+            modal._swipeCleanup = null;
         };
     }
 
-    function removeModalSwipeDismiss() {
-        if (activeModalSwipeListeners) {
-            activeModalSwipeListeners();
+    function removeModalSwipeDismiss(modal) {
+        if (modal && modal._swipeCleanup) {
+            modal._swipeCleanup();
         }
     }
 
-    function toggleModal(modal, forceOpen) {
+    // v2.9.23 (Stage 8): focus helpers — move focus into the modal on
+    // open (first focusable element, preferring the close button) and
+    // trap Tab inside it until close.
+    // v2.9.28 (§9b): a[href], not a bare [href] — the <use href="#icon-…"/>
+    // icons inside modals are not focusable links; a bare [href] matched
+    // them, focusModal then tried to focus an SVG <use> and failed silently
+    // inside its try/catch, so focus never moved into the modal.
+    const FOCUSABLE_SEL = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    function focusableIn(modal) {
+        return Array.from(modal.querySelectorAll(FOCUSABLE_SEL)).filter(el => {
+            if (el.offsetParent === null && el.tagName !== 'BODY') return false;
+            const cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+            return !cs || (cs.visibility !== 'hidden' && cs.display !== 'none');
+        });
+    }
+    function focusModal(modal) {
+        const els = focusableIn(modal);
+        // Prefer the close button (first in most modals), else the first
+        // focusable element, else the container itself.
+        const closeBtn = modal.querySelector('[data-close-modal], .modal-close, [aria-label="Close"]');
+        const target = (closeBtn && els.includes(closeBtn)) ? closeBtn : (els[0] || null);
+        if (target) {
+            try { target.focus({ preventScroll: true }); } catch (_) {}
+        } else {
+            const container = modal.querySelector('.modal-container');
+            if (container) {
+                if (!container.hasAttribute('tabindex')) container.setAttribute('tabindex', '-1');
+                try { container.focus({ preventScroll: true }); } catch (_) {}
+            }
+        }
+    }
+    function attachFocusTrap(modal) {
+        if (modal._focusTrapHandler) return;
+        const handler = (e) => {
+            if (e.key !== 'Tab') return;
+            const els = focusableIn(modal);
+            if (!els.length) return;
+            const first = els[0];
+            const last = els[els.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+                e.preventDefault();
+                last.focus({ preventScroll: true });
+            } else if (!e.shiftKey && document.activeElement === last) {
+                e.preventDefault();
+                first.focus({ preventScroll: true });
+            }
+        };
+        modal._focusTrapHandler = handler;
+        modal.addEventListener('keydown', handler);
+    }
+    function removeFocusTrap(modal) {
+        if (modal._focusTrapHandler) {
+            modal.removeEventListener('keydown', modal._focusTrapHandler);
+            modal._focusTrapHandler = null;
+        }
+    }
+
+    function toggleModal(modal, forceOpen, options) {
         if (!modal) return;
         const currentlyClosed = modal.classList.contains('pointer-events-none');
         const isOpening = typeof forceOpen === 'boolean' ? forceOpen : currentlyClosed;
@@ -284,6 +422,22 @@
         // Idempotency check: don't re-execute if already in the target state
         if (isOpening && !currentlyClosed) return;
         if (!isOpening && currentlyClosed) return;
+
+        // v2.9.50 (Phase 8): backdropClose — one shared backdrop-dismiss
+        // handler instead of a hand-written click listener per modal.
+        // Registered once, the first time the modal opens with the option;
+        // toggleModal is idempotent, so a click on an already-closed modal
+        // is a no-op. (The guide modal keeps its own handler: its dismiss
+        // also runs a scroll fail-safe and the first-time tutorial.)
+        if (options && options.backdropClose && !modal._backdropCloseHandler) {
+            modal._backdropCloseHandler = (e) => {
+                if (e.target === modal || (e.target.classList && e.target.classList.contains('modal-overlay'))) {
+                    window.haptic('light');
+                    toggleModal(modal, false);
+                }
+            };
+            modal.addEventListener('click', modal._backdropCloseHandler);
+        }
 
         const modalId = modal.id || 'unknown-modal';
 
@@ -321,6 +475,13 @@
 
             attachModalSwipeDismiss(modal);
 
+            // v2.9.23 (Stage 8): move focus INTO the modal on open and
+            // trap Tab inside it until close. toggleModal restored focus
+            // on close but never moved it in, so keyboard users could
+            // Tab out of an open modal into the background page.
+            focusModal(modal);
+            attachFocusTrap(modal);
+
             // Register with in-memory BackHandler
             BackHandler.push(modalId, () => toggleModal(modal, false));
         } else {
@@ -336,7 +497,8 @@
                 container.classList.toggle('md:scale-95', true);
             }
 
-            removeModalSwipeDismiss();
+            removeModalSwipeDismiss(modal);
+            removeFocusTrap(modal);
 
             // Unregister from in-memory BackHandler immediately
             BackHandler.pop(modalId);
@@ -347,6 +509,10 @@
             modal._closeTimer = setTimeout(() => {
                 modal._closeTimer = null;
                 ScrollLock.disable();
+                // v2.9.18 (#28): restore focus only when no modal remains
+                // open — otherwise the focus lands on the trigger behind
+                // the modal still on top.
+                if (BackHandler.isAnyOpen()) return;
                 // Restore keyboard focus to launcher element without triggering scroll jump
                 if (trigger && typeof trigger.focus === 'function' && document.contains(trigger)) {
                     try { trigger.focus({ preventScroll: true }); } catch (_) {}
@@ -354,6 +520,26 @@
             }, 400);
         }
     }
+
+    // v2.9.50 (Phase 8): modal shells — the overlay and the drag handle
+    // are byte-identical in all four modals, so they live once in
+    // <template>s (index.html) and are cloned in at load. Safe at load:
+    // modals are hidden until opened, so there is no first-paint risk,
+    // and toggleModal only queries the overlay/container at open/close.
+    (function buildModalShells() {
+        const overlayTpl = document.getElementById('tpl-modal-overlay');
+        const dragTpl = document.getElementById('tpl-modal-drag-handle');
+        if (!overlayTpl || !dragTpl) return;
+        document.querySelectorAll('.modal').forEach((modal) => {
+            if (!modal.querySelector('.modal-overlay')) {
+                modal.insertBefore(overlayTpl.content.firstElementChild.cloneNode(true), modal.firstChild);
+            }
+            const container = modal.querySelector('.modal-container');
+            if (container && !container.querySelector('.modal-drag-handle')) {
+                container.insertBefore(dragTpl.content.firstElementChild.cloneNode(true), container.firstChild);
+            }
+        });
+    })();
 
     // Public API exposure on window
     window.ScrollLock = ScrollLock;

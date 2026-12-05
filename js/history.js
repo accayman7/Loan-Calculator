@@ -1,3 +1,4 @@
+'use strict';
 /**
  * js/history.js - History Management & Persistence Module
  * Handles saving calculations, localStorage migrations, deletion, and history modal interactions.
@@ -20,6 +21,14 @@
             console.warn('[History] Failed to parse history from localStorage', e);
             history = [];
         }
+
+        // A corrupt / tampered entry must not crash rendering: only an
+        // array of objects is valid history, anything else resets to [].
+        if (!Array.isArray(history)) {
+            console.warn('[History] Stored history is not an array, resetting');
+            history = [];
+        }
+        history = history.filter((item) => item && typeof item === 'object');
 
         let migrated = false;
         history.forEach((item, idx) => {
@@ -51,7 +60,13 @@
         if (history.length > MAX_HISTORY) {
             history.pop();
         }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+        } catch (e) {
+            console.warn('[History] Failed to save history (storage full?)', e);
+            try { window.showToast(window.t(document.documentElement.lang || 'en', 'storageFull'), 'error'); } catch (_) { /* toast is best-effort */ }
+            return false;
+        }
         return true;
     }
 
@@ -68,7 +83,12 @@
         } else if (!isNaN(targetIndex)) {
             history.splice(targetIndex, 1);
         }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+        } catch (e) {
+            console.warn('[History] Failed to save history after delete', e);
+            return loadHistory();
+        }
         return history;
     }
 
@@ -81,9 +101,12 @@
         const historyList = document.getElementById('history-list');
         if (!historyList) return;
 
-        const escapeFn = (typeof escapeHtml === 'function') ? escapeHtml : (s) => String(s || '');
-        const formatFn = (typeof fmt === 'function') ? fmt : (n) => Number(n).toFixed(2);
-        const transFn = (typeof t === 'function') ? t : (l, k) => k;
+        // Fallback escaper is the real one (same as js/ui.js escapeHtml),
+        // never an identity function — unescaped history rendering would
+        // be an XSS hole if ui.js failed to load.
+        const escapeFn = escapeHtml;
+        const formatFn = fmt;
+        const transFn = t;
 
         if (!Array.isArray(history) || history.length === 0) {
             historyList.innerHTML = `<p class="text-center text-gray-500 py-8 text-sm">${escapeFn(transFn(lang, 'noHistorySaved'))}</p>`;
@@ -154,15 +177,15 @@
         const saveBtn = document.getElementById('save-button');
 
         const getLang = () => (options.getLang ? options.getLang() : (document.documentElement.lang || 'en'));
-        const doHaptic = (type) => { if (typeof haptic !== 'undefined') haptic(type); };
-        const doModal = (el, show) => { if (typeof toggleModal === 'function') toggleModal(el, show); };
+        const doHaptic = (type) => { haptic(type); };
+        const doModal = (el, show, options) => { toggleModal(el, show, options); };
 
         if (historyBtn && historyModal) {
             historyBtn.addEventListener('click', () => {
                 doHaptic('light');
                 const history = loadHistory();
                 renderHistoryList(history, getLang());
-                doModal(historyModal, true);
+                doModal(historyModal, true, { backdropClose: true });
             });
 
             if (closeHistory) {
@@ -172,12 +195,6 @@
                 });
             }
 
-            historyModal.addEventListener('click', (e) => {
-                if (e.target === historyModal || e.target.classList.contains('modal-overlay')) {
-                    doHaptic('light');
-                    doModal(historyModal, false);
-                }
-            });
 
             if (historyList) {
                 historyList.addEventListener('click', (e) => {
@@ -194,9 +211,16 @@
                         const updatedHistory = deleteHistoryItem(targetId, targetIndex);
 
                         // Animate card removal
+                        // v2.9.23 (Stage 8): slide toward the inline-end
+                        // (right in LTR, left in RTL) — the old
+                        // translateX(100%) was backwards in RTL. And
+                        // overflowX is restored after the animation
+                        // (it was set on the first delete and never
+                        // restored).
+                        const slideDir = document.documentElement.dir === 'rtl' ? '-100%' : '100%';
                         historyList.style.overflowX = 'hidden';
                         card.style.transition = 'all 0.25s ease-out';
-                        card.style.transform = 'translateX(100%)';
+                        card.style.transform = `translateX(${slideDir})`;
                         card.style.opacity = '0';
                         card.style.maxHeight = card.offsetHeight + 'px';
                         card.style.overflow = 'hidden';
@@ -209,6 +233,7 @@
 
                             setTimeout(() => {
                                 card.remove();
+                                historyList.style.overflowX = '';
                                 if (updatedHistory.length === 0) {
                                     doModal(historyModal, false);
                                 }
@@ -256,6 +281,4 @@
         init: initHistory
     };
 
-    // Keep backwards compatibility for any direct renderHistoryList calls
-    window.renderHistoryList = renderHistoryList;
 })();

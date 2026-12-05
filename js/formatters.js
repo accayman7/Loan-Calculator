@@ -110,7 +110,12 @@ function formatRateInputBlur(input) {
 
 function validatePeriodInput(input) {
     if (!input) return;
-    let val = input.value.replace(/[^0-9]/g, '');
+    // v2.9.16 (#5): keep a '.' the user typed instead of deleting it —
+    // "12.5" must not silently become 125. A fractional period is
+    // rejected by validateInput with a visible error.
+    let val = input.value.replace(/[^0-9.]/g, '');
+    const parts = val.split('.');
+    if (parts.length > 2) val = parts[0] + '.' + parts.slice(1).join('');
     input.value = val;
 }
 
@@ -126,9 +131,51 @@ function validateRateInput(input) {
     input.value = val;
 }
 
+/**
+ * v2.9.28 (§8a): one percent-cap binding for the TD rate, admin-fees and
+ * stamp-rate fields. Invalid = value > 100 or value < 0 (NaN/empty is
+ * valid — emptiness is handled by validateInput elsewhere). Invalid shows
+ * error-state on the group + aria-invalid; the message goes to the
+ * dedicated error element (TD rate, when it exists) or to the input's
+ * title (admin fees / stamp rate). getLang is evaluated at event time so
+ * the message follows the current language.
+ */
+function bindPercentCap(input, opts = {}) {
+    if (!input) return;
+    const group = opts.group || input.parentElement;
+    const errorEl = opts.errorEl || null;
+    const errorId = opts.errorId || null;
+    const useTitle = !!opts.useTitle;
+    const getLang = typeof opts.getLang === 'function' ? opts.getLang : () => 'en';
+    input.addEventListener('input', () => {
+        validateRateInput(input);
+        const val = parseFloat(input.value);
+        const tooHigh = !isNaN(val) && val > 100;
+        const tooLow = !isNaN(val) && val < 0;
+        if (tooHigh || tooLow) {
+            if (group) group.classList.add('error-state');
+            input.setAttribute('aria-invalid', 'true');
+            const msg = t(getLang(), tooHigh ? 'maxRate' : 'minRate');
+            if (useTitle) {
+                input.title = msg;
+            } else if (errorEl) {
+                errorEl.classList.remove('hidden');
+                if (errorId) input.setAttribute('aria-describedby', errorId);
+            }
+        } else {
+            if (group) group.classList.remove('error-state');
+            input.removeAttribute('aria-invalid');
+            input.removeAttribute('aria-describedby');
+            if (useTitle) input.title = '';
+            else if (errorEl) errorEl.classList.add('hidden');
+        }
+    });
+    input.addEventListener('blur', () => { formatRateInputBlur(input); });
+}
+
 /* ================= DATE INPUT ================= */
-/* All date input code has been moved to js/dateinput.js for isolation.
- * Do NOT add date-related functions here — edit dateinput.js instead. */
+/* All date primitives live in js/date-utils.js (audit F12, v2.9.25).
+ * Do NOT add date-related functions here — edit date-utils.js instead. */
 
 /**
  * Updates input field states based on active calculation target
@@ -139,32 +186,48 @@ function validateRateInput(input) {
  * @param {string} lang - Current language code
  */
 function updateInputState(inputGroups, inputs, errors, activeKey, lang) {
+    // v2.9.19 (F4): the reconciliation that used to live here is gone.
+    // setActiveKey() in app.js is now the single owner of the target —
+    // it sets the state AND the radio before calling this, so the two
+    // can never diverge. This function just renders the given key.
     Object.keys(inputGroups).forEach(key => {
         if (!inputGroups[key]) return;
 
         inputGroups[key].classList.remove('error-state');
         if (errors[key]) errors[key].classList.add('hidden');
 
-        // Find the radio button corresponding to this group
-        const radio = inputGroups[key].querySelector(`input[type="radio"][value="${key}"]`);
-
+        // v2.9.50 (F4): the radios are owned by setActiveKey() in app.js —
+        // it checks the radio BEFORE calling this, and it is the only
+        // caller, so the render sync that used to live here (setting
+        // .checked on every radio) was a second writer of the same state
+        // and is gone. This function just renders the given key.
         if (key === activeKey) {
             inputGroups[key].classList.add('active-target');
             if (inputs[key]) {
                 inputs[key].readOnly = true;
-                inputs[key].placeholder = t(lang, 'willBeCalculated');
+                // No placeholder: the field keeps its last computed value
+                // and the "Calculated" badge on its label says what it is.
+                inputs[key].placeholder = '';
             }
-            // Ensure visual sync: check the radio if it exists
-            if (radio) radio.checked = true;
         } else {
             inputGroups[key].classList.remove('active-target');
             if (inputs[key]) {
                 inputs[key].readOnly = false;
                 inputs[key].placeholder = t(lang, 'inputPlaceholder');
             }
-            if (radio) radio.checked = false;
         }
+
+        // "Calculated" badge on the target field's label
+        const badge = inputGroups[key].parentElement
+            ? inputGroups[key].parentElement.querySelector(`[data-badge-for="${key}"]`)
+            : null;
+        if (badge) badge.classList.toggle('hidden', key !== activeKey);
     });
+
+    // v2.9.11: the pill highlight comes from :has(input:checked) alone —
+    // the radio is the single source of truth, so a second highlight
+    // class (.is-selected) can never disagree with it and light a
+    // second pill.
 }
 /**
  * Automatically adjusts the font size of an input element so that its text
@@ -175,11 +238,17 @@ function updateInputState(inputGroups, inputs, errors, activeKey, lang) {
  * @param {number} [maxFontSize=13] - Maximum font size in px.
  * @param {number} [minFontSize=10.5] - Minimum font size floor in px.
  */
+// v2.9.22 (Stage 7): one pair of auto-fit constants. The JSDoc said
+// 10.5px, the code default said 10, and the event listener said 10.5 —
+// three sources that had already drifted. 10.5 is the canonical floor
+// (JSDoc + listener agree).
+const AUTOFIT_MIN = 10.5, AUTOFIT_MAX = 13;
+
 function autoFitInputText(input, maxFontSize = null, minFontSize = null) {
     if (!input || !(input instanceof HTMLElement)) return;
 
-    const max = maxFontSize !== null ? maxFontSize : (parseFloat(input.dataset?.autofitMax) || 13);
-    const min = minFontSize !== null ? minFontSize : (parseFloat(input.dataset?.autofitMin) || 10);
+    const max = maxFontSize !== null ? maxFontSize : (parseFloat(input.dataset?.autofitMax) || AUTOFIT_MAX);
+    const min = minFontSize !== null ? minFontSize : (parseFloat(input.dataset?.autofitMin) || AUTOFIT_MIN);
 
     const text = input.value || input.placeholder || '';
     if (!text) {
@@ -217,7 +286,6 @@ function autoFitInputText(input, maxFontSize = null, minFontSize = null) {
         input.style.fontSize = targetSizeStr;
     }
 }
-window.autoFitInputText = autoFitInputText;
 
 /**
  * Auto-fits all elements marked with .autofit-input or [data-autofit="true"].
@@ -232,14 +300,13 @@ function autoFitAllInputs(scope = document) {
         autoFitInputText(inp, max, min);
     });
 }
-window.autoFitAllInputs = autoFitAllInputs;
 
 // Event delegation for live typing in any autofit input
 if (typeof document !== 'undefined') {
     document.addEventListener('input', (e) => {
         if (e.target && (e.target.classList.contains('autofit-input') || e.target.getAttribute('data-autofit') === 'true')) {
-            const max = parseFloat(e.target.dataset.autofitMax) || 13;
-            const min = parseFloat(e.target.dataset.autofitMin) || 10.5;
+            const max = parseFloat(e.target.dataset.autofitMax) || AUTOFIT_MAX;
+            const min = parseFloat(e.target.dataset.autofitMin) || AUTOFIT_MIN;
             autoFitInputText(e.target, max, min);
         }
     }, { passive: true });
@@ -264,14 +331,6 @@ if (typeof window !== 'undefined') {
     window.updateInputState = updateInputState;
     window.autoFitInputText = autoFitInputText;
     window.autoFitAllInputs = autoFitAllInputs;
+    window.bindPercentCap = bindPercentCap;
 
-    window.Formatters = {
-        formatCurrency: formatCurrencyInput,
-        formatRateBlur: formatRateInputBlur,
-        validatePeriod: validatePeriodInput,
-        validateRate: validateRateInput,
-        updateState: updateInputState,
-        autoFit: autoFitInputText,
-        autoFitAll: autoFitAllInputs
-    };
 })();

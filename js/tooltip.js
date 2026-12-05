@@ -57,23 +57,30 @@
         document.body.appendChild(tipEl);
     }
 
-    function getViewport() {
-        const vv = window.visualViewport;
-        return {
-            left: vv ? vv.offsetLeft : 0,
-            top: vv ? vv.offsetTop : 0,
-            width: vv ? vv.width : document.documentElement.clientWidth,
-            height: vv ? vv.height : window.innerHeight
-        };
+    // Bottom edge of any sticky/fixed header so we don't place the bubble under it
+    // v2.9.28 (§5.1): the nav element and its sticky/fixed state are cached
+    // at first use — getObstructedTop runs on every reposition while a tooltip
+    // is open, and getComputedStyle on every frame is wasteful. Recomputed
+    // only on resize/orientationchange (the nav is sticky/fixed from load and
+    // never toggled by a class change). The rect's bottom stays live: the nav
+    // height can change.
+    let cachedNav = null;
+    let cachedNavObstructs = false;
+    let navCacheReady = false;
+
+    function invalidateNavCache() {
+        navCacheReady = false;
     }
 
-    // Bottom edge of any sticky/fixed header so we don't place the bubble under it
     function getObstructedTop() {
-        const nav = document.querySelector('nav');
-        if (!nav) return 0;
-        const pos = getComputedStyle(nav).position;
-        if (pos !== 'sticky' && pos !== 'fixed') return 0;
-        return Math.max(0, nav.getBoundingClientRect().bottom);
+        if (!navCacheReady) {
+            cachedNav = document.querySelector('nav');
+            const pos = cachedNav ? getComputedStyle(cachedNav).position : '';
+            cachedNavObstructs = pos === 'sticky' || pos === 'fixed';
+            navCacheReady = true;
+        }
+        if (!cachedNav || !cachedNavObstructs) return 0;
+        return Math.max(0, cachedNav.getBoundingClientRect().bottom);
     }
 
     function position() {
@@ -82,16 +89,24 @@
         if (!anchor.isConnected) { hide(); return; }
 
         const r = anchor.getBoundingClientRect();
-        const vp = getViewport();
+        // v2.9.10: a position:fixed bubble lives in the same frame as
+        // getBoundingClientRect() (the visible viewport). The old code
+        // added visualViewport.offsetTop/offsetLeft to the clamps, but
+        // those offsets EQUAL the scroll position — so on a phone, where
+        // the ℹ icons sit far down the page, the bubble was pushed down
+        // (and sideways) by the scroll amount and landed off-screen or
+        // clipped at the edge. Clamp in the visible frame instead.
+        const vw = window.innerWidth || document.documentElement.clientWidth;
+        const vh = window.innerHeight || document.documentElement.clientHeight;
 
         // Anchor hidden (display:none) or scrolled fully out of view -> dismiss
-        if ((r.width === 0 && r.height === 0) || r.bottom < vp.top || r.top > vp.top + vp.height) {
+        if ((r.width === 0 && r.height === 0) || r.bottom < 0 || r.top > vh) {
             hide();
             return;
         }
 
         // Width: never wider than the visible screen minus margins
-        const maxW = Math.max(120, Math.min(MAX_WIDTH, vp.width - VIEWPORT_MARGIN * 2));
+        const maxW = Math.max(120, Math.min(MAX_WIDTH, vw - VIEWPORT_MARGIN * 2));
         tipEl.style.maxWidth = maxW + 'px';
         tipEl.style.left = '0px';
         tipEl.style.top = '0px';
@@ -100,21 +115,21 @@
         const h = tipEl.offsetHeight;
 
         // Vertical: prefer above, flip below if it doesn't fit (accounting for sticky nav)
-        const topLimit = Math.max(vp.top + VIEWPORT_MARGIN, getObstructedTop() + VIEWPORT_MARGIN);
-        const bottomLimit = vp.top + vp.height - VIEWPORT_MARGIN;
+        const topLimit = Math.max(VIEWPORT_MARGIN, getObstructedTop() + VIEWPORT_MARGIN);
+        const bottomLimit = vh - VIEWPORT_MARGIN;
         const spaceAbove = r.top - GAP - topLimit;
         const spaceBelow = bottomLimit - (r.bottom + GAP);
         const placeBelow = spaceAbove < h && spaceBelow > spaceAbove;
 
         let top = placeBelow ? r.bottom + GAP : r.top - GAP - h;
-        top = clamp(top, vp.top + VIEWPORT_MARGIN, bottomLimit - h);
+        top = clamp(top, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, bottomLimit - h));
 
         // Horizontal: center on icon, then clamp inside the visible viewport
         const iconCenterX = r.left + r.width / 2;
-        const left = clamp(iconCenterX - w / 2, vp.left + VIEWPORT_MARGIN, vp.left + vp.width - VIEWPORT_MARGIN - w);
+        const left = clamp(iconCenterX - w / 2, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, vw - VIEWPORT_MARGIN - w));
 
         // Arrow keeps pointing at the icon even when bubble was shifted
-        const arrowX = clamp(iconCenterX - left, ARROW_INSET, w - ARROW_INSET);
+        const arrowX = clamp(iconCenterX - left, ARROW_INSET, Math.max(ARROW_INSET, w - ARROW_INSET));
 
         tipEl.style.left = Math.round(left) + 'px';
         tipEl.style.top = Math.round(top) + 'px';
@@ -135,7 +150,9 @@
 
     function show(el, pin) {
         const text = el.getAttribute('data-tooltip');
-        if (!text) return;
+        // v2.9.28 (§5.3): an empty tooltip must hide the previous one,
+        // not leave it visible.
+        if (!text) { hide(); return; }
         ensureEl();
 
         if (anchor && anchor !== el) hide();
@@ -152,10 +169,23 @@
             tipEl.classList.add('is-open');
             tipEl.classList.remove('is-shown');
             position();
-            requestAnimationFrame(() => tipEl && anchor && tipEl.classList.add('is-shown'));
+            // Re-measure once the bubble is actually shown: text wrapping
+            // can change its width after the first layout pass.
+            // v2.9.28 (§5.4): only re-measure for the element that was
+            // shown — if the anchor changed between frames, positioning
+            // for the old element would be wrong.
+            const shownEl = el;
+            requestAnimationFrame(() => {
+                if (tipEl && anchor === shownEl) { tipEl.classList.add('is-shown'); position(); }
+            });
         } else {
             position();
         }
+
+        // position() may have dismissed the tooltip mid-show (anchor
+        // hidden or scrolled out of view) — then there is nothing to
+        // observe; without this guard observe(null) throws.
+        if (!anchor) return;
 
         // Live-update text if language changes while visible
         if (attrObserver) attrObserver.disconnect();
@@ -200,7 +230,9 @@
     document.addEventListener('click', (e) => {
         const el = closestTip(e.target);
         if (!el) return;
-        e.preventDefault(); // e.g. avoid focusing a <label>'s input
+        // v2.9.19 (F10): only preventDefault for non-interactive elements.
+        // A real <button> or <a> carrying data-tooltip must still activate.
+        if (!el.matches('button, a[href], input, textarea, select')) e.preventDefault(); // e.g. avoid focusing a <label>'s input
         if (anchor === el && pinned) hide();
         else show(el, true);
     });
@@ -222,7 +254,9 @@
         if (e.key === 'Escape' && anchor) { hide(); return; }
         if (e.key !== 'Enter' && e.key !== ' ') return;
         const el = closestTip(e.target);
-        if (!el || el.matches('input, textarea, select')) return;
+        // v2.9.19 (F10): a real <button> or <a> must keep its keyboard
+        // activation — Enter/Space belong to the control, not the tooltip.
+        if (!el || el.matches('input, textarea, select, button, a[href]')) return;
         e.preventDefault();
         if (anchor === el && pinned) hide();
         else show(el, true);
@@ -230,8 +264,8 @@
 
     // --- Keep it glued to the icon ---
     window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
-    window.addEventListener('resize', schedulePosition, { passive: true });
-    window.addEventListener('orientationchange', schedulePosition, { passive: true });
+    window.addEventListener('resize', () => { invalidateNavCache(); schedulePosition(); }, { passive: true });
+    window.addEventListener('orientationchange', () => { invalidateNavCache(); schedulePosition(); }, { passive: true });
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', schedulePosition, { passive: true });
         window.visualViewport.addEventListener('scroll', schedulePosition, { passive: true });
